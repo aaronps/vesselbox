@@ -30,4 +30,5 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE
     dnf -y --setopt=keepcache=1 install openssh-server openssh-clients
 
 RUN systemctl set-default multi-user.target \
+ && systemctl unmask systemd-logind.service \
  && systemctl mask `systemctl list-unit-files '*mount' | awk '/mount/{print $1}'`
