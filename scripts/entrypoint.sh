@@ -27,10 +27,11 @@ prepare_volume() {
     cp /etc/hostname $VOLUME_DIR/etc/hostname
     cp /etc/resolv.conf $VOLUME_DIR/etc/resolv.conf
 
-    # "shared" will be needed when we use DinD as a sibling container.
+    # "shared" may be needed when/if using DinD as a sibling container.
     # mount --make-shared $VOLUME_DIR
 
-    # tmpfs mount on /tmp is acutally not needed, may make this configurable on the future.
+    # They said to mount tmpfs on /tmp, but it works without it.
+    # May make this configurable in the future.
     # mount -t tmpfs tmpfs $VOLUME_DIR/tmp
 
     # ensure mount directories exists
@@ -48,27 +49,17 @@ prepare_volume() {
 
     mount --rbind /dev $VOLUME_DIR/dev
     
-    touch $VOLUME_DIR/run/utmp
-}
-
-# dbus on debian13 doesn't work with --securebits=+noroot, why? it was working before
-
-do_chroot() {
-    exec setpriv --reuid=0 \
-        --init-groups \
-        --securebits=+noroot \
-        --inh-caps=+chown,+dac_override,+fowner,+fsetid,+kill,+setgid,+setuid,+setpcap,+net_bind_service,+net_raw,+sys_chroot \
-        --ambient-caps=+chown,+dac_override,+fowner,+fsetid,+kill,+setgid,+setuid,+setpcap,+net_bind_service,+net_raw,+sys_chroot \
-        --bounding-set=-sys_admin \
-        -- \
-        chroot $VOLUME_DIR "$@"
+    # Without utmp you won't see 'who's logged in, touch it for best-effort.
+    touch $VOLUME_DIR/run/utmp || true
 }
 
 pre_checks
 
 prepare_volume
 
-# it seems env var container=docker is not really needed, we will see.
+# Some docs said to add env var container=docker, but I found it works without,
+# we will see.
 # export container=docker
 
-do_chroot "${RUN_COMMAND}"
+# Pull the old switcheroo: pivot, priv, exec
+exec /usr/local/sbin/vesselbox-init "$VOLUME_DIR" -- "${RUN_COMMAND}"

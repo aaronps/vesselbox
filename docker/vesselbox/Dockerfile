@@ -13,18 +13,39 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
-
-FROM $REGISTRY/library/alpine:3.23.3
-
-ARG TARGETARCH TARGETVARIANT CACHE_ID=alpine3.23
-
+ARG CACHE_ID="alpine3.24"
 ARG ALPINE_MIRROR=""
+
+# build vesselbox-init
+FROM $REGISTRY/library/alpine:3.24.2 AS builder
+
+ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
 RUN test -n "$ALPINE_MIRROR" && sed -i "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apt-lists-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
- && apk add bash crane setpriv
+ && apk add --no-cache gcc musl-dev linux-headers
+
+COPY docker/vesselbox/vesselbox-init.c /src/vesselbox-init.c
+
+RUN gcc -O2 -static -s -Wall -Wextra -o /vesselbox-init /src/vesselbox-init.c
+
+# main result
+FROM $REGISTRY/library/alpine:3.24.2
+
+ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
+
+RUN test -n "$ALPINE_MIRROR" && sed -i "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories
+
+RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apt-lists-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
+    apk update \
+ && apk add bash crane
+
+# cleanup root groups, useful when admin execs in
+RUN sed -i -E '/^root:/! { s/root,//g; s/,root//g; s/:root$/:/ }' /etc/group
+
+COPY --from=builder --chmod=500 /vesselbox-init /usr/local/sbin/vesselbox-init
 
 COPY --chmod=500 \
     scripts/entrypoint.sh \
@@ -32,5 +53,3 @@ COPY --chmod=500 \
     /usr/local/sbin/
 
 ENTRYPOINT [ "entrypoint.sh" ]
-
-
