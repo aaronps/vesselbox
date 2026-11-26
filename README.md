@@ -2,137 +2,184 @@
 
 Lightweight, containerized VPS-like environments.
 
-The idea is to run docker images where users or developers connects to the running
-container using ssh and can use like if it were a remote server, keeping installed
-packages and running systemd (other init system may be added later). For example,
-if the user install something using `apt` or `dnf` it will be there next time the
-container restarts.
+Run a distro root filesystem inside a container, connect over SSH and use it
+like a remote server: systemd runs and packages installed with `apt` or `dnf`
+persist across restarts.
 
-You could use this to create environments for others on kubernetes, and keep the data
-on PVC, or just run several environments on a single docker compose but each user is 
-separated.
-
-> **Note**: The containers are started with the `SYS_ADMIN` capability and we remove
-> extra capabilities before running `systemd`.
+Typical uses: give each user a separate environment on a single Docker host or
+on Kubernetes clusters.
 
 ## Build
 
-### 1. Build vesselbox image
+### 1. Build the vesselbox image
 
     docker buildx build . -f docker/vesselbox/Dockerfile -t vesselbox/vesselbox:latest
 
-### 2. Create a custom builder
+### 2. Build an environment image
 
-You need a custom builder because we don't generate a container image for the
-environments. This is a basic example, you may want to read official documentation about that:
+> **NOTE**: Using the docker output might require a custom builder in older docker
+> versions, for example creating it with `docker buildx create --name custom --driver=docker-container`
+> and using it by adding the argument `--builder=custom` where `custom` is the
+> name you decide. 
 
-    docker buildx create --name custom --driver=docker-container
-
-### 3. Create the environment image
-
-On this example, the result is saved on `dist/ubuntu24.04.docker.tar` (layers are gzip compressed)
-
-Basic command:
+Example for Ubuntu 24.04, saved to `dist/ubuntu24.04.docker.tar`:
 
     docker buildx build \
-        --builder=custom \
         --output type=docker,dest=dist/ubuntu24.04.docker.tar,compression=gzip \
         -t vesselbox/ubuntu:24.04 \
         --progress=plain \
         docker/ubuntu24.04
 
-You can customize the Ubuntu 24.04 sample using build-time arguments:
+Other buildx output examples:
 
-- **REGISTRY**: Use an alternative registry instead of default docker hub
-- **UBUNTU_MIRROR**: Use an alternative Ubuntu mirror, only the domain name is replaced
-- **TZ**: Set the `TZ` environment variable on the container, defaults to `UTC`, this value might affect the final output package.
-- **LANG**: Set the `LANG` environment variable on the container, defaults to `C.UTF8`, this value might affect the final output package.
+- push to a container registry as an image:
+  `--output type=registry,registry.insecure=true,name=host.docker.internal:5000/vesselbox/ubuntu:24.04,compression=gzip`
 
-Example with extra arguments:
+- to a rootfs file:
+  `--output type=tar,dest=dist/ubuntu24.04.rootfs.tar`
 
-    docker buildx build ... \
-        --build-arg REGISTRY=my.hub.mirror \
-        --build-arg UBUNTU_MIRROR=my.ubuntu.mirror \
-        --build-arg TZ=GMT
-
-Example with registry and rootfs outputs, you can mix any kind of outputs:
-
-    docker buildx build ... \
-        --output type=registry,registry.insecure=true,name=host.docker.internal:5000/vesselbox/ubuntu:24.04,compression=gzip \
-        --output type=tar,dest=dist/ubuntu24.04.rootfs.tar
+Building environment images supports some customizations, check the Dockerfiles.
 
 ## Use
 
 ### Using docker compose
 
-You can see the example on `compose.yaml` file, it uses a internal registry.
+`compose.yaml` has the examples.
 
-1. When using the internal registry, start it
+`vesselbox-service.yaml` defines the common `vesselbox` service, inherit from it
+or the other two helpers (vesselbox-from-dist which mounts ./dist on /images,
+and vesselbox-from-registry which preconfigures a couple of environment variables)
+for smaller service definitions. Set the `hostname` to the same name as your service:
 
-       docker compose up -d registry
+Minimal `compose.yaml`:
+```yaml
+volumes:
+  # we will use `mybox` volume name
+  mybox:
 
-2. Initialize the volume, will ask to set the new root password.
+services:
+  # your service name
+  mybox:
 
-       docker compose run --rm --entrypoint init-volume.sh debian133
+    # use the same name as the hostname
+    hostname: mybox
 
-3. Start the service or run directly.
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
+  
+    environment:
+      - SRC=/images/ubuntu24.04.docker.tar
 
-       docker compose up -d debian133
+    # forward at least port 22 for ssh.
+    ports:
+      - 12345:22
 
-       docker compose run --rm --service-ports debian133
+    volumes:
+      # mount mybox volume in /data
+      - type: volume
+        source: mybox
+        target: /data
 
-4. You can stop the container within itself using `halt`, `reboot` and `shutdown`
+```
+
+1. When the environment is new or you want to reinitialize it:
+   ```sh
+   docker compose run --rm --entrypoint init-volume.sh mybox --reinit
+   ```
+
+2. Start it as a service:
+   ```sh
+   docker compose up -d mybox
+   ```
+
+   Alternatively you could run it directly, for one-of tests, and you can login
+   directly without ssh:
+   ```sh
+   docker compose run --rm -P mybox
+   ```
+
+3. You can connect to it using ssh to your forwarded port using localhost or the
+   real machine IP if it is remote:
+   ```sh
+   ssh -p 12345 root@localhost
+   ```
+
+   You can enter the environment directly for administration
+   ```sh
+   docker compose exec mybox bash
+   ```
+
+   Note that you can run any service in it, for example mysql/mariadb, then
+   forward the port and connect to it like you would.
+
+   If you add more ports later just run this command and the box will restart:
+   ```sh
+   docker compose up -d mybox
+   ```
+
+4. These services are configured to restart always, you can use `shutdown` or 
+   `halt` within them and they will restart after gracefully exiting. To stop
+   them for good use:
+   ```sh
+   # stop and remove the container, data is safe in the volume.
+   docker compose down mybox
+
+   # stop and keep the container,
+   docker compose stop mybox
+   ```
+
+   > **IMPORTANT**: Do not run `docker compose down -v` unless you want to also
+   > delete all the data in the vesselboxes.
 
 ### Using docker
 
-Using docker requires more commands:
+Use `scripts/create-vesselbox.sh` to create an environment, the initial root
+password will be asked on creation.
+```sh
+scripts/create-vesselbox.sh mybox dist/ubuntu24.04.docker.tar --port 2222:22
+```
 
-1. Create a volume
+- `mybox` is the volume, the container and the hostname of the environment.
+- `--port HOST:CONTAINER` forwards ports and may be repeated.
+- `--restart` creates the container with `--restart always`.
 
-        docker volume create the-volume
+After the environment is created, start it with `docker start mybox`, on this
+example, connect to port 2222.
 
-2. Initialize the volume, will ask you for the new root password
+## Known limitations (needs review/recheck)
 
-        docker run --rm -it --name test \
-            --stop-signal SIGRTMIN+3 \
-            -e container=docker \
-            --cap-add sys_admin \
-            -v the-volume:/data \
-            -v ./dist:/images \
-            --entrypoint init-volume.sh \
-            vesselbox/vesselbox \
-            --image=/images/debian13.3.docker.tar
-
-3. Run it
-
-        docker run --rm -it --name test \
-            --stop-signal SIGRTMIN+3 \
-            -e container=docker \
-            --cap-add sys_admin \
-            -v the-volume:/data \
-            vesselbox/vesselbox
-
-## Features
-
-- Tested the following image environments:
-    - Debian: 13.3 and 12.8
-    - Ubuntu: 24.04 and 22.04
-    - Rockylinux: 10.1 and 9.7
-- Base image can be a rootfs file, a docker image file or pulled directly from the registry.    
-
-## Roadmap
-
-- [ ] Helm chart / raw manifests
-- [x] Add debian environments (13.3 and 12.8)
-- [x] Add alma/rocky environments
-- [x] Use OCI artifacts and registries for environment base image
+- containerd/docker/podman won't run inside vesselbox environments.
+- Units using `PrivateUsers=` do not work, because creating a user namespace is blocked.
+- If a deployment needs a filesystem mounted (for example an NFS volume), the
+  operator/admin has to mount it externally, you cannot mount things in these
+  environments.
+- `docker exec`/`kubectl exec` are operator actions and have higher capabilities.
 
 ## TODO
 
-- [ ] almalinux 10.1 doesn't work properly, is work in progress
-- [x] Consider /proc/kmsg and `kernel.dmesg_restrict = 0`
-    - [ ] Write doc about `kernel.dmesg_restrict=1`, and wsl.
+- [x] Consider /proc/kmsg and `kernel.dmesg_restrict = 0`: we don't want the
+      vesselboxes reading the kernel logs, no dmesg for thee!
+    - [ ] Should I write a note about wsl and `kernel.dmesg_restrict=1`, which defaults
+          to 0 there?
 - [ ] Is an alpine environment useful? (it doesn't use systemd, openrc works different)
-- [ ] Create vesselbox script
+- [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
+      init-volume and other subcommands.
 - [ ] Decide what to do with systemd stop signal (SIGRTMIN+3)
-- [ ] Check why Debian 13.3 dbus fails now with `--securebits=+noroot` in entrypoint.sh (before was good)
+- [ ] nvidia gpu
+
+- [ ] Finish and validate Ubuntu 26.04
+- [ ] Add an `ALMA_MIRROR` build argument (Alma currently uses the stock repos)
+- [ ] Helm chart / raw manifests 
+
+- [ ] Consider this I read somewhere:
+```
+$ docker run --privileged --name some-docker -d \
+	... \
+	--ulimit nofile=-1 \
+	--ulimit nproc=-1 \
+	--ulimit core=-1 \
+	--pids-limit -1 \
+	--oom-score-adj -500 \
+	docker:dind
+```

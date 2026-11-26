@@ -1,0 +1,45 @@
+services:
+  vesselbox:
+    image: vesselbox/vesselbox
+    
+    read_only: true
+
+    # `crane` might use /tmp
+    tmpfs:
+      - /tmp
+
+    security_opt:
+      - seccomp=./seccomp/vesselbox.json
+
+    stop_signal: SIGRTMIN+3
+
+    cap_add:
+      - SYS_ADMIN
+
+    restart: always
+
+    logging:
+      driver: local
+
+  vesselbox-from-dist:
+    extends:
+      service: vesselbox
+    
+    environment:
+      - SRC_TYPE=image
+
+    volumes:
+      - type: bind
+        source: ./dist
+        target: /images
+        read_only: true
+        bind:
+          create_host_path: false
+
+  vesselbox-from-registry:
+    extends:
+      service: vesselbox
+    
+    environment:
+      - SRC_TYPE=registry
+      - SRC_REGISTRY_INSECURE=--insecure

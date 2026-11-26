@@ -1,0 +1,151 @@
+#!/bin/bash
+# Copyright 2026 Aaron Perez Sanchez <aaronperezsanchez@hotmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Example script to create a vesselbox environment with plain docker.
+# Deliberately simple: it covers the common case, users with other needs
+# can read it and adapt it.
+
+set -e
+
+NAME=
+IMAGE=
+PORTS=()
+RESTART=
+
+while [ $# -ge 1 ]; do case $1 in
+
+    --port=*)
+        PORTS+=("${1#*=}")
+        shift
+        ;;
+
+    --port)
+        [ $# -lt 2 ] && { echo "--port requires argument"; exit 1; }
+        PORTS+=("$2")
+        shift 2
+        ;;
+
+    --restart)
+        RESTART=always
+        shift
+        ;;
+
+    --help)
+        echo "Usage: $(basename $0) NAME IMAGE_FILE [--port HOST:CONTAINER]... [--restart]"
+        echo ""
+        echo "Create a vesselbox environment using docker."
+        echo ""
+        echo "  NAME        name for the vesselbox, shared with the volume, container and hostname"
+        echo "  IMAGE_FILE  container image file"
+        echo "  --port HOST:CONTAINER  forward a port, may be repeated (e.g. --port 2222:22)"
+        echo "  --restart   create the container with --restart always"
+        echo "  --help      show this help message"
+        echo ""
+        echo "The root password is set interactively on volume initialization."
+        echo ""
+        echo "If you need to forward more ports after creation, stop the environment"
+        echo "then re-run $(basename $0) with the same arguments, adding the new forwarded ports."
+        exit 0
+        ;;
+
+    *)
+        if [ -z "$NAME" ]; then
+            NAME=$1
+        elif [ -z "$IMAGE" ]; then
+            IMAGE=$1
+        else
+            echo "Unknown argument: $1"
+            exit 1
+        fi
+        shift
+        ;;
+
+esac done
+
+test -n "$NAME" || { echo "NAME is required (see --help)"; exit 1; }
+test -n "$IMAGE" || { echo "IMAGE_FILE is required (see --help)"; exit 1; }
+test -f "$IMAGE" || { echo "Image file not found: $IMAGE"; exit 1; }
+IMAGE=$(readlink -f "$IMAGE")
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SECCOMP="$SCRIPT_DIR/../seccomp/vesselbox.json"
+test -f "$SECCOMP" || { echo "Seccomp profile not found: $SECCOMP"; exit 1; }
+
+# --- volume: initialize or reuse ---
+
+INIT_ARGS=(--image=/image.docker.tar)
+RUN_INIT=1
+
+if docker volume inspect "$NAME" > /dev/null 2>&1; then
+    read -r -p "Volume '$NAME' already exists. Reinitialize it? All data will be lost [yes/no]: " ANSWER
+    case "$ANSWER" in
+        yes|y|Yes|YES|Y)
+            echo "Reinitializing the existing volume"
+            INIT_ARGS+=(--reinit)
+            ;;
+        *)
+            echo "Reusing the existing volume with its data"
+            RUN_INIT=
+            ;;
+    esac
+fi
+
+# a leftover container would collide with the new one
+if docker container inspect "$NAME" > /dev/null 2>&1; then
+    echo "Removing existing container '$NAME'"
+    docker rm -f "$NAME" > /dev/null
+fi
+
+# --- initialize the volume ---
+
+if [ -n "$RUN_INIT" ]; then
+    docker run --rm -it \
+        --cap-add SYS_ADMIN \
+        --security-opt "seccomp=$SECCOMP" \
+        --read-only \
+        --tmpfs /tmp \
+        -v "$NAME:/data" \
+        -v "$IMAGE:/image.docker.tar:ro" \
+        --entrypoint init-volume.sh \
+        vesselbox/vesselbox \
+        "${INIT_ARGS[@]}"
+fi
+
+# --- create the container ---
+
+CREATE_ARGS=(
+    --name "$NAME"
+    --hostname "$NAME"
+    --stop-signal SIGRTMIN+3
+    --cap-add SYS_ADMIN
+    --security-opt "seccomp=$SECCOMP"
+    --read-only
+    --tmpfs /tmp
+    -v "$NAME:/data"
+)
+
+for PORT in "${PORTS[@]}"; do
+    CREATE_ARGS+=(-p "$PORT")
+done
+
+[ -n "$RESTART" ] && CREATE_ARGS+=(--restart "$RESTART")
+
+docker create "${CREATE_ARGS[@]}" vesselbox/vesselbox > /dev/null
+
+echo ""
+echo "Vesselbox '$NAME' created."
+echo "  Start it: docker start $NAME"
+echo "  Stop it:  docker stop $NAME"
+echo "  Remove:   docker rm -f $NAME   # volume '$NAME' and its data survive"

@@ -9,6 +9,7 @@ volumes:
   dev:
   debian128:
   debian133:
+  debian138:
   ubuntu2204:
   ubuntu2404:
   rockylinux97:
@@ -19,6 +20,9 @@ services:
 
   registry:
     image: ghcr.io/project-zot/zot:v2.1.15
+
+    profiles:
+      - manual
 
     volumes:
       - type: volume
@@ -32,19 +36,17 @@ services:
       driver: local
 
   dev:
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox
+
     hostname: dev
-    image: vesselbox/vesselbox
-
-    cap_add:
-      - SYS_ADMIN
-
-    profiles:
-      - disabled
 
     environment:
       - SRC_TYPE=image
-      # - SRC=/images/ubuntu22.04.docker.tar
-      - SRC=/images/ubuntu24.04.docker.tar
+      - SRC=/images/debian13.8.docker.tar
+      # this is here just for dev laziness
+      - ROOT_PASSWORD=root
 
     ports:
       - 20021:22
@@ -72,20 +74,29 @@ services:
         bind:
           create_host_path: false
 
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: 2
+    #       memory: 2G
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+
   ubuntu2204:
     hostname: ubuntu2204
-    image: vesselbox/vesselbox
-
-    cap_add:
-      - SYS_ADMIN
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
 
     profiles:
-      - disabled
+      - manual
 
     environment:
-      - SRC_REGISTRY_INSECURE=--insecure
-      - SRC_TYPE=registry
-      - SRC=registry:5000/vesselbox/ubuntu:22.04
+      - SRC=/images/ubuntu22.04.docker.tar
 
     ports:
       - 20022:22
@@ -95,20 +106,18 @@ services:
         source: ubuntu2204
         target: /data
 
+
   ubuntu2404:
     hostname: ubuntu2404
-    image: vesselbox/vesselbox
-
-    cap_add:
-      - SYS_ADMIN
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
 
     profiles:
-      - disabled
+      - manual
 
     environment:
-      - SRC_REGISTRY_INSECURE=--insecure
-      - SRC_TYPE=registry
-      - SRC=registry:5000/vesselbox/ubuntu:24.04
+      - SRC=/images/ubuntu24.04.docker.tar
 
     ports:
       - 20023:22
@@ -120,18 +129,16 @@ services:
 
   debian133:
     hostname: debian133
-    image: vesselbox/vesselbox
 
-    cap_add:
-      - SYS_ADMIN
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
 
-    # profiles:
-    #   - disabled
+    profiles:
+      - manual
 
     environment:
-      - SRC_REGISTRY_INSECURE=--insecure
-      - SRC_TYPE=registry
-      - SRC=registry:5000/vesselbox/debian:13.3
+      - SRC=/images/debian13.3.docker.tar
 
     ports:
       - 20024:22
@@ -141,20 +148,39 @@ services:
         source: debian133
         target: /data
 
-  debian128:
-    hostname: debian128
-    image: vesselbox/vesselbox
+  debian138:
+    hostname: debian138
 
-    cap_add:
-      - SYS_ADMIN
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
 
-    # profiles:
-    #   - disabled
+    profiles:
+      - manual
 
     environment:
-      - SRC_REGISTRY_INSECURE=--insecure
-      - SRC_TYPE=registry
-      - SRC=registry:5000/vesselbox/debian:12.8
+      - SRC=/images/debian13.8.docker.tar
+
+    ports:
+      - 20029:22
+
+    volumes:
+      - type: volume
+        source: debian138
+        target: /data
+
+  debian128:
+    hostname: debian128
+
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
+
+    profiles:
+      - manual
+
+    environment:
+      - SRC=/images/debian12.8.docker.tar
 
     ports:
       - 20025:22
@@ -166,16 +192,17 @@ services:
         
   rockylinux97:
     hostname: rockylinux97
-    image: vesselbox/vesselbox
 
-    cap_add:
-      - SYS_ADMIN
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
+
+    profiles:
+      - manual
 
     environment:
-      - SRC_REGISTRY_INSECURE=--insecure
-      - SRC_TYPE=registry
-      - SRC=registry:5000/vesselbox/rockylinux:9.7
-    
+      - SRC=/images/rockylinux9.7.docker.tar
+
     ports:
       - 20026:22
 
@@ -186,15 +213,17 @@ services:
 
   rockylinux101:
     hostname: rockylinux101
-    image: vesselbox/vesselbox
 
-    cap_add:
-      - SYS_ADMIN
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
+
+    profiles:
+      - manual
 
     environment:
-      - SRC_REGISTRY_INSECURE=--insecure
-      - SRC_TYPE=registry
-      - SRC=registry:5000/vesselbox/rockylinux:10.1
+      - SRC=/images/rockylinux10.1.docker.tar
+
     
     ports:
       - 20027:22
@@ -206,18 +235,17 @@ services:
 
   almalinux101:
     hostname: almalinux101
-    image: vesselbox/vesselbox
 
-    cap_add:
-      - SYS_ADMIN
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
+
+    profiles:
+      - manual
 
     environment:
-      - SRC_REGISTRY_INSECURE=--insecure
-      - SRC_TYPE=registry
-      - SRC=registry:5000/vesselbox/almalinux:10.1
+      - SRC=/images/almalinux10.1.docker.tar
 
-    # environment:
-    #   - container=docker
 
     ports:
       - 20028:22
