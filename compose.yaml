@@ -12,6 +12,7 @@ volumes:
   debian138:
   ubuntu2204:
   ubuntu2404:
+  ubuntu2604:
   rockylinux97:
   rockylinux101:
   almalinux101:
@@ -125,6 +126,26 @@ services:
     volumes:
       - type: volume
         source: ubuntu2404
+        target: /data
+
+  ubuntu2604:
+    hostname: ubuntu2604
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
+
+    profiles:
+      - manual
+
+    environment:
+      - SRC=/images/ubuntu26.04.docker.tar
+
+    ports:
+      - 20030:22
+
+    volumes:
+      - type: volume
+        source: ubuntu2604
         target: /data
 
   debian133:
