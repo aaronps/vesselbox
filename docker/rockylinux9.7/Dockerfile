@@ -36,7 +36,8 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE
     dnf -y --setopt=keepcache=1 update
 
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
-    dnf -y --setopt=keepcache=1 install systemd openssh-server openssh-clients
+    dnf -y --setopt=keepcache=1 install systemd openssh-server openssh-clients \
+ && : > /etc/machine-id
 
 RUN systemctl set-default multi-user.target \
  && systemctl mask `systemctl list-unit-files '*mount' | awk '/mount/{print $1}'`

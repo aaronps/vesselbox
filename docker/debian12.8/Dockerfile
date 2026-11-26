@@ -38,7 +38,8 @@ RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-${C
     --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus openssh-server \
- && rm -f /etc/ssh/ssh_host_*
+ && rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id \
+ && : > /etc/machine-id
 
 # as debian 12 doesn't have sshd-keygen.service unit, we take this from debian 13, modified to run when needed.
 COPY <<EOF /etc/systemd/system/sshd-keygen.service
