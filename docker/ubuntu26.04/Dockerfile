@@ -50,4 +50,4 @@ ConditionPathExists=!/etc/ssh/ssh_host_rsa_key
 EOF
 
 RUN systemctl set-default multi-user.target \
- && systemctl mask systemd-resolved.service $(systemctl list-unit-files | awk '/\.mount|.automount/{print $1}')
+ && systemctl mask systemd-resolved.service systemd-resolved-varlink.socket systemd-resolved-monitor.socket $(systemctl list-unit-files | awk '/\.mount|.automount/{print $1}')
