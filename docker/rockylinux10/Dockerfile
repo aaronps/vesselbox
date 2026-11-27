@@ -13,11 +13,11 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
-ARG CACHE_ID="rockylinux10.1"
+ARG CACHE_ID="rockylinux10"
 ARG ROCKY_MIRROR=""
 ARG TZ=UTC LANG=C.UTF8
 
-FROM $REGISTRY/rockylinux/rockylinux:10.1
+FROM $REGISTRY/rockylinux/rockylinux:10
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ROCKY_MIRROR TZ LANG
 

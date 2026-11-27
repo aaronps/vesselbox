@@ -7,15 +7,14 @@ networks:
 volumes:
   registry:
   dev:
-  debian128:
-  debian133:
-  debian138:
+  debian12:
+  debian13:
   ubuntu2204:
   ubuntu2404:
   ubuntu2604:
-  rockylinux97:
-  rockylinux101:
-  almalinux101:
+  rockylinux9:
+  rockylinux10:
+  almalinux10:
 
 services:
 
@@ -45,7 +44,7 @@ services:
 
     environment:
       - SRC_TYPE=image
-      - SRC=/images/debian13.8.docker.tar
+      - SRC=/images/debian13.docker.tar
       # this is here just for dev laziness
       - ROOT_PASSWORD=root
 
@@ -148,8 +147,8 @@ services:
         source: ubuntu2604
         target: /data
 
-  debian133:
-    hostname: debian133
+  debian13:
+    hostname: debian13
 
     extends:
       file: vesselbox-service.yaml
@@ -159,39 +158,18 @@ services:
       - manual
 
     environment:
-      - SRC=/images/debian13.3.docker.tar
-
-    ports:
-      - 20024:22
-
-    volumes:
-      - type: volume
-        source: debian133
-        target: /data
-
-  debian138:
-    hostname: debian138
-
-    extends:
-      file: vesselbox-service.yaml
-      service: vesselbox-from-dist
-
-    profiles:
-      - manual
-
-    environment:
-      - SRC=/images/debian13.8.docker.tar
+      - SRC=/images/debian13.docker.tar
 
     ports:
       - 20029:22
 
     volumes:
       - type: volume
-        source: debian138
+        source: debian13
         target: /data
 
-  debian128:
-    hostname: debian128
+  debian12:
+    hostname: debian12
 
     extends:
       file: vesselbox-service.yaml
@@ -201,18 +179,18 @@ services:
       - manual
 
     environment:
-      - SRC=/images/debian12.8.docker.tar
+      - SRC=/images/debian12.docker.tar
 
     ports:
       - 20025:22
 
     volumes:
       - type: volume
-        source: debian128
+        source: debian12
         target: /data
-        
-  rockylinux97:
-    hostname: rockylinux97
+
+  rockylinux9:
+    hostname: rockylinux9
 
     extends:
       file: vesselbox-service.yaml
@@ -222,18 +200,18 @@ services:
       - manual
 
     environment:
-      - SRC=/images/rockylinux9.7.docker.tar
+      - SRC=/images/rockylinux9.docker.tar
 
     ports:
       - 20026:22
 
     volumes:
       - type: volume
-        source: rockylinux97
+        source: rockylinux9
         target: /data
 
-  rockylinux101:
-    hostname: rockylinux101
+  rockylinux10:
+    hostname: rockylinux10
 
     extends:
       file: vesselbox-service.yaml
@@ -243,19 +221,19 @@ services:
       - manual
 
     environment:
-      - SRC=/images/rockylinux10.1.docker.tar
+      - SRC=/images/rockylinux10.docker.tar
 
-    
+
     ports:
       - 20027:22
 
     volumes:
       - type: volume
-        source: rockylinux101
+        source: rockylinux10
         target: /data
 
-  almalinux101:
-    hostname: almalinux101
+  almalinux10:
+    hostname: almalinux10
 
     extends:
       file: vesselbox-service.yaml
@@ -265,7 +243,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/almalinux10.1.docker.tar
+      - SRC=/images/almalinux10.docker.tar
 
 
     ports:
@@ -273,5 +251,5 @@ services:
 
     volumes:
       - type: volume
-        source: almalinux101
+        source: almalinux10
         target: /data

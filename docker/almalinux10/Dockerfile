@@ -13,11 +13,11 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
-ARG CACHE_ID="almalinux10.1"
+ARG CACHE_ID="almalinux10"
 ARG ALMA_MIRROR=""
 ARG TZ=UTC LANG=C.UTF8
 
-FROM $REGISTRY/library/almalinux:10.1
+FROM $REGISTRY/library/almalinux:10
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALMA_MIRROR TZ LANG
 

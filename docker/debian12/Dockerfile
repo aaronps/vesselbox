@@ -13,11 +13,11 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
-ARG CACHE_ID="debian13.3"
+ARG CACHE_ID="debian12"
 ARG DEBIAN_MIRROR=""
 ARG TZ=UTC LANG=C.UTF8
 
-FROM $REGISTRY/library/debian:13.3
+FROM $REGISTRY/library/debian:12
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID DEBIAN_MIRROR TZ LANG
 
@@ -42,12 +42,24 @@ RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-${C
  && rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id \
  && : > /etc/machine-id
 
-# Configure the sshd-keygen service to run when needed
-COPY <<EOF /etc/systemd/system/sshd-keygen.service.d/override.conf
+# as debian 12 doesn't have sshd-keygen.service unit, we take this from debian 13, modified to run when needed.
+COPY <<EOF /etc/systemd/system/sshd-keygen.service
 [Unit]
-ConditionFirstBoot=
+Description=Generate sshd host keys on first boot
+ConditionPathIsReadWrite=/etc/ssh
+ConditionPathIsSymbolicLink=!/etc/ssh
 ConditionPathExists=!/etc/ssh/ssh_host_rsa_key
+Before=ssh.service sshd.service sshd@.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=ssh-keygen -A
+
+[Install]
+WantedBy=ssh.service sshd.service sshd@.service ssh.socket
 EOF
 
 RUN systemctl set-default multi-user.target \
- && systemctl mask $(systemctl list-unit-files '*mount' | awk '/mount/{print $1}')
+ && systemctl mask $(systemctl list-unit-files '*mount' | awk '/mount/{print $1}') \
+ && systemctl enable sshd-keygen

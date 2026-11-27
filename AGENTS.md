@@ -36,7 +36,7 @@ Environment tarball (same pattern for every `docker/<env>`):
 
 ## Manual test
 
-1. Set `dev`'s `SRC` in `compose.yaml` (e.g. `/images/debian13.8.docker.tar`);
+1. Set `dev`'s `SRC` in `compose.yaml` (e.g. `/images/debian13.docker.tar`);
    `ROOT_PASSWORD=root` is already set.
 2. `docker compose run --rm --entrypoint init-volume.sh dev --reinit`
    (`--overwrite` extracts over existing data instead of wiping).

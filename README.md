@@ -168,8 +168,8 @@ example, connect to port 2222.
 - [ ] Decide what to do with systemd stop signal (SIGRTMIN+3)
 - [ ] nvidia gpu
 
-- [ ] Finish and validate Ubuntu 26.04
-- [ ] Add an `ALMA_MIRROR` build argument (Alma currently uses the stock repos)
+- [x] Finish and validate Ubuntu 26.04
+- [x] Add an `ALMA_MIRROR` build argument (Alma currently uses the stock repos)
 - [ ] Helm chart / raw manifests 
 
 - [ ] Consider this I read somewhere:
