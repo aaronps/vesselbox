@@ -159,25 +159,20 @@ example, connect to port 2222.
 
 ## TODO
 
-- [x] Is an alpine environment useful? doesn't matter, done it.
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
       init-volume and other subcommands.
 - [ ] Decide what to do with systemd stop signal (SIGRTMIN+3), for example, the alpine env does NOT use it.
 - [ ] nvidia gpu
-- [ ] create examples of uses: database services, nginx, redis/valkey, ai agents(openclaw,hermes,etc)
-
-- [x] Finish and validate Ubuntu 26.04
-- [x] Add an `ALMA_MIRROR` build argument (Alma currently uses the stock repos)
+- [ ] create examples of uses: database services, nginx, redis/valkey, ai agents(~~openclown~~ OpenClaw,~~Messmer~~ Hermes Agent, etc)
 - [ ] Helm chart / raw manifests 
-
 - [ ] Consider this I read somewhere:
-```
-$ docker run --privileged --name some-docker -d \
-	... \
-	--ulimit nofile=-1 \
-	--ulimit nproc=-1 \
-	--ulimit core=-1 \
-	--pids-limit -1 \
-	--oom-score-adj -500 \
-	docker:dind
-```
+  ```
+  $ docker run --privileged --name some-docker -d \
+  	... \
+  	--ulimit nofile=-1 \
+  	--ulimit nproc=-1 \
+  	--ulimit core=-1 \
+  	--pids-limit -1 \
+  	--oom-score-adj -500 \
+  	docker:dind
+  ```

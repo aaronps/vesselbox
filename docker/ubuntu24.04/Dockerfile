@@ -21,7 +21,7 @@ FROM $REGISTRY/library/ubuntu:24.04
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID UBUNTU_MIRROR TZ LANG
 
-RUN test -n "$UBUNTU_MIRROR" && sed -Ei "s,(archive|security|ports)\.ubuntu\.com,${UBUNTU_MIRROR},g" /etc/apt/sources.list.d/ubuntu.sources
+RUN if [ -n "$UBUNTU_MIRROR" ]; then sed -Ei "s,(archive|security|ports)\.ubuntu\.com,${UBUNTU_MIRROR},g" /etc/apt/sources.list.d/ubuntu.sources; fi
 
 ENV TZ=$TZ \
     LANG=$LANG

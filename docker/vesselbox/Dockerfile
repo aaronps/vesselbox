@@ -21,7 +21,7 @@ FROM $REGISTRY/library/alpine:3.24.2 AS builder
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
-RUN test -n "$ALPINE_MIRROR" && sed -i "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apt-lists-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
@@ -36,7 +36,7 @@ FROM $REGISTRY/library/alpine:3.24.2
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
-RUN test -n "$ALPINE_MIRROR" && sed -i "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apt-lists-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \

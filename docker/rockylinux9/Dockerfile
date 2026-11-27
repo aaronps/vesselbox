@@ -21,11 +21,12 @@ FROM $REGISTRY/rockylinux/rockylinux:9
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ROCKY_MIRROR TZ LANG
 
-RUN test -n "$ROCKY_MIRROR" \
- && sed -e "s|^mirrorlist=|#mirrorlist=|g" \
+RUN if [ -n "$ROCKY_MIRROR" ]; then \
+    sed -e "s|^mirrorlist=|#mirrorlist=|g" \
         -e "s|^#baseurl=http://dl.rockylinux.org/\$contentdir|baseurl=$ROCKY_MIRROR|g" \
         -i \
-        /etc/yum.repos.d/rocky*.repo
+        /etc/yum.repos.d/rocky*.repo; \
+fi
 
 ENV TZ=$TZ \
     LANG=$LANG

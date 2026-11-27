@@ -21,7 +21,7 @@ FROM $REGISTRY/library/debian:12
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID DEBIAN_MIRROR TZ LANG
 
-RUN test -n "$DEBIAN_MIRROR" && sed -Ei "s,deb\.debian\.org,${DEBIAN_MIRROR},g" /etc/apt/sources.list.d/debian.sources
+RUN if [ -n "$DEBIAN_MIRROR" ]; then sed -Ei "s,deb\.debian\.org,${DEBIAN_MIRROR},g" /etc/apt/sources.list.d/debian.sources; fi
 
 ENV TZ=$TZ \
     LANG=$LANG

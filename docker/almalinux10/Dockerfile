@@ -21,11 +21,12 @@ FROM $REGISTRY/library/almalinux:10
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALMA_MIRROR TZ LANG
 
-RUN test -n "$ALMA_MIRROR" \
- && sed -e "s|^mirrorlist=|#mirrorlist=|g" \
+RUN if [ -n "$ALMA_MIRROR" ]; then \
+    sed -e "s|^mirrorlist=|#mirrorlist=|g" \
         -e "s|^# baseurl=https://repo.almalinux.org/almalinux|baseurl=$ALMA_MIRROR|g" \
         -i \
-        /etc/yum.repos.d/almalinux*.repo
+        /etc/yum.repos.d/almalinux*.repo; \
+fi
 
 ENV TZ=$TZ \
     LANG=$LANG
