@@ -16,7 +16,7 @@ extra rules, to allow vesselbox bootstrapping and tightening some security.
 1. **Removed** the rule with `"includes": {"caps": ["CAP_SYS_ADMIN"]}`.
    It enabled 26 syscalls for any container created with `SYS_ADMIN` that would
    allow a vesselbox to create a user namespace and mount anything inside it.
-2. **Added** `clone` allowed when no `CLONE_NEW*` namespace flag is requested.
+2. **Added** `clone` allowed when no security-relevant `CLONE_NEW*` namespace flag is requested.
 3. **Added** `clone3` returning `ENOSYS` so libc falls back to `clone`.
 4. **Added** `mount`, `umount`, `umount2`, `pivot_root` for the vesselbox
    bootstrap. These need `CAP_SYS_ADMIN` which is removed during boot.
