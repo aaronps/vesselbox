@@ -13,12 +13,13 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
+ARG CACHE_ID="rockylinux10.1"
+ARG ROCKY_MIRROR=""
+ARG TZ=UTC LANG=C.UTF8
 
 FROM $REGISTRY/rockylinux/rockylinux:10.1
 
-ARG TARGETARCH TARGETVARIANT CACHE_ID=rockylinux10.1
-
-ARG ROCKY_MIRROR TZ=UTC LANG=C.UTF8
+ARG TARGETARCH TARGETVARIANT CACHE_ID ROCKY_MIRROR TZ LANG
 
 RUN test -n "$ROCKY_MIRROR" \
  && sed -e "s|^mirrorlist=|#mirrorlist=|g" \

@@ -13,12 +13,19 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
+ARG CACHE_ID="almalinux10.1"
+ARG ALMA_MIRROR=""
+ARG TZ=UTC LANG=C.UTF8
 
 FROM $REGISTRY/library/almalinux:10.1
 
-ARG TARGETARCH TARGETVARIANT CACHE_ID=almalinux10.1
+ARG TARGETARCH TARGETVARIANT CACHE_ID ALMA_MIRROR TZ LANG
 
-ARG TZ=UTC LANG=C.UTF8
+RUN test -n "$ALMA_MIRROR" \
+ && sed -e "s|^mirrorlist=|#mirrorlist=|g" \
+        -e "s|^# baseurl=https://repo.almalinux.org/almalinux|baseurl=$ALMA_MIRROR|g" \
+        -i \
+        /etc/yum.repos.d/almalinux*.repo
 
 ENV TZ=$TZ \
     LANG=$LANG

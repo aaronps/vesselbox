@@ -13,12 +13,13 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
+ARG CACHE_ID="debian12.8"
+ARG DEBIAN_MIRROR=""
+ARG TZ=UTC LANG=C.UTF8
 
 FROM $REGISTRY/library/debian:12.8
 
-ARG TARGETARCH TARGETVARIANT CACHE_ID=debian12.8
-
-ARG DEBIAN_MIRROR TZ=UTC LANG=C.UTF8
+ARG TARGETARCH TARGETVARIANT CACHE_ID DEBIAN_MIRROR TZ LANG
 
 RUN test -n "$DEBIAN_MIRROR" && sed -Ei "s,deb\.debian\.org,${DEBIAN_MIRROR},g" /etc/apt/sources.list.d/debian.sources
 

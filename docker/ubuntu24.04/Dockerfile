@@ -13,12 +13,13 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
+ARG CACHE_ID="ubuntu24.04"
+ARG UBUNTU_MIRROR=""
+ARG TZ=UTC LANG=C.UTF8
 
 FROM $REGISTRY/library/ubuntu:24.04
 
-ARG TARGETARCH TARGETVARIANT CACHE_ID=ubuntu24.04
-
-ARG UBUNTU_MIRROR TZ=UTC LANG=C.UTF8
+ARG TARGETARCH TARGETVARIANT CACHE_ID UBUNTU_MIRROR TZ LANG
 
 RUN test -n "$UBUNTU_MIRROR" && sed -Ei "s,(archive|security|ports)\.ubuntu\.com,${UBUNTU_MIRROR},g" /etc/apt/sources.list.d/ubuntu.sources
 
