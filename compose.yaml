@@ -23,7 +23,7 @@ services:
     image: ghcr.io/project-zot/zot:v2.1.15
 
     profiles:
-      - manual
+      - disabled
 
     volumes:
       - type: volume

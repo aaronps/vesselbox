@@ -62,10 +62,9 @@ install a package, restart, verify it persisted.
 - `setfcap` and `audit_write` are needed by package post-installs and Debian 13
   dbus; do not remove.
 
-## Distro gotchas
+## Vesselbox notes
 
-- Ubuntu 24.04: SSH is socket-activated (`ssh.socket`, no `sshd.service`).
-- RHEL family: `dbus-broker` is socket-activated, `dbus` inactive by design;
-  the Alma base image masks `systemd-logind`, its Dockerfile unmasks it.
-- Fresh environments have no package lists; run `apt-get update` /
-  `dnf makecache` first.
+- Fresh environments have no package lists; run `apt-get update` / `dnf makecache` first.
+- docker / docker compose `exec` lands inside the environment, not in the bootstrap, this is the intended way, bootstrap environment dissapears after boot.
+- When reinitializing volumes set the ROOT_PASSWORD environment variable, without it the operation will ask interactively for it and fail.
+ 

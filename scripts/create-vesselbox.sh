@@ -126,6 +126,7 @@ fi
 # --- create the container ---
 
 CREATE_ARGS=(
+    -t
     --name "$NAME"
     --hostname "$NAME"
     --stop-signal SIGRTMIN+3

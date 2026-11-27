@@ -16,7 +16,9 @@
 set -e
 
 VOLUME_DIR=/data
-RUN_COMMAND="${@:-/usr/sbin/init}"
+if [ "$#" -eq 0 ]; then
+    set -- /usr/sbin/init
+fi
 
 pre_checks() {
     test -e "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR does not exists"; exit 1; }
@@ -102,5 +104,11 @@ prepare_volume
 # we will see.
 # export container=docker
 
+# we need to force a dumb terminal if there is no console or it has no size
+size=$(stty size < /dev/console 2>/dev/null)
+if [ -z "$size" ] || [ "$size" = "0 0" ]; then
+    export TERM=dumb
+fi
+
 # Pull the old switcheroo: pivot, priv, exec
-exec /usr/local/sbin/vesselbox-init "$VOLUME_DIR" -- "${RUN_COMMAND}"
+exec /usr/local/sbin/vesselbox-init "$VOLUME_DIR" -- "$@"

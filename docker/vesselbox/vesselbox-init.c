@@ -201,7 +201,7 @@ int main(int argc, char **argv)
 
     setup_capabilities();
 
-    execv(argv[3], &argv[3]);
+    execvp(argv[3], &argv[3]);
 
     fprintf(stderr, "vesselbox-init: execv %s: %s\n", argv[3], strerror(errno));
     return 127;

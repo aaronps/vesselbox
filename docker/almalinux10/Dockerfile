@@ -35,9 +35,16 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE
     dnf -y --setopt=keepcache=1 update
 
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
-    dnf -y --setopt=keepcache=1 install openssh-server openssh-clients \
+    dnf -y --setopt=keepcache=1 install openssh-server openssh-clients coreutils-common \
  && : > /etc/machine-id
 
+# needed for running vesselboxes attached to stdin
+COPY <<EOF /etc/systemd/system/console-getty.service.d/vesselbox-term.conf
+[Service]
+ExecStartPre=/bin/sh -c 'stty size < /dev/console 2>/dev/null | grep -qE "^[1-9]" && echo TERM=xterm > /run/console-getty-term.env || true'
+EnvironmentFile=-/run/console-getty-term.env
+EOF
+
 RUN systemctl set-default multi-user.target \
- && systemctl unmask systemd-logind.service \
+ && systemctl unmask systemd-logind.service console-getty.service getty.target \
  && systemctl mask `systemctl list-unit-files '*mount' | awk '/mount/{print $1}'`

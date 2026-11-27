@@ -99,6 +99,11 @@ services:
    docker compose run --rm -P mybox
    ```
 
+   You can also run an environment without starting systemd:
+   ```sh
+   docker compose run --rm mybox cat /etc/os-release
+   ```
+
 3. You can connect to it using ssh to your forwarded port using localhost or the
    real machine IP if it is remote:
    ```sh

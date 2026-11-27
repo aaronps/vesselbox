@@ -64,6 +64,13 @@ ExecStart=ssh-keygen -A
 WantedBy=ssh.service sshd.service sshd@.service ssh.socket
 EOF
 
+# needed for running vesselboxes attached to stdin
+COPY <<EOF /etc/systemd/system/console-getty.service.d/vesselbox-term.conf
+[Service]
+ExecStartPre=/bin/sh -c 'stty size < /dev/console 2>/dev/null | grep -qE "^[1-9]" && echo TERM=xterm > /run/console-getty-term.env || true'
+EnvironmentFile=-/run/console-getty-term.env
+EOF
+
 RUN systemctl set-default multi-user.target \
  && systemctl mask $(systemctl list-unit-files '*mount' | awk '/mount/{print $1}') \
  && systemctl enable sshd-keygen
