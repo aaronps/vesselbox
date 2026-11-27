@@ -23,9 +23,50 @@ pre_checks() {
     test -d "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR is not a directory"; exit 1; }
 }
 
+# Merge the container provided /etc/hosts into the vesselbox's one, using a fenced block.
+merge_hosts() {
+    local hosts="$VOLUME_DIR/etc/hosts"
+    local begin="# BEGIN vesselbox-managed"
+    local end="# END vesselbox-managed"
+
+    # keep what the user added outside of the managed block
+    local user_entries=""
+    if [ -f "$hosts" ]; then
+        user_entries=$(awk -v b="$begin" -v e="$end" '$0 == b {inblk=1; next} $0 == e {inblk=0; next} !inblk' "$hosts")
+    fi
+
+    {
+        echo "$begin"
+        cat /etc/hosts
+        echo "$end"
+        if [ -n "$user_entries" ]; then
+            echo "$user_entries"
+        fi
+    } > "$hosts"
+}
+
+# Manage /etc/resolv.conf: keep updating it as long as it has the marker.
+merge_resolv() {
+    local resolv="$VOLUME_DIR/etc/resolv.conf"
+
+    if [ -s "$resolv" ]; then
+        grep -q '# Managed-by-vesselbox.' "$resolv" || return 0
+    fi
+
+    cat > "$resolv" <<'EOF'
+# Managed-by-vesselbox. Delete this line to manage yourself.
+# To restore vesselbox management, delete or truncate this file.
+EOF
+
+    grep -vE '^[[:space:]]*(#|;|$)' /etc/resolv.conf >> "$resolv" || true
+}
+
 prepare_volume() {
     cp /etc/hostname $VOLUME_DIR/etc/hostname
-    cp /etc/resolv.conf $VOLUME_DIR/etc/resolv.conf
+    
+    merge_resolv
+
+    merge_hosts
 
     # "shared" may be needed when/if using DinD as a sibling container.
     # mount --make-shared $VOLUME_DIR

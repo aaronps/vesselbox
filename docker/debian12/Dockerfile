@@ -42,6 +42,10 @@ RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-${C
  && rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id \
  && : > /etc/machine-id
 
+# debian comes with a non-empty resolv.conf, we want it to be empty.
+COPY <<EOF /etc/resolv.conf
+EOF
+
 # as debian 12 doesn't have sshd-keygen.service unit, we take this from debian 13, modified to run when needed.
 COPY <<EOF /etc/systemd/system/sshd-keygen.service
 [Unit]
