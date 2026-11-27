@@ -31,7 +31,6 @@ Environment tarball (same pattern for every `docker/<env>`):
 
     docker buildx build \
         --output type=docker,dest=dist/<env>.docker.tar,compression=gzip \
-        -t vesselbox/<distro>:<version> \
         docker/<env>
 
 ## Manual test

@@ -15,6 +15,7 @@ volumes:
   rockylinux9:
   rockylinux10:
   almalinux10:
+  alpine324:
 
 services:
 
@@ -252,4 +253,28 @@ services:
     volumes:
       - type: volume
         source: almalinux10
+        target: /data
+
+  alpine324:
+    hostname: alpine324
+
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox-from-dist
+
+    profiles:
+      - manual
+
+    # alpine does not use systemd, revert to standard exit signal.
+    stop_signal: SIGTERM
+
+    environment:
+      - SRC=/images/alpine3.24.docker.tar
+
+    ports:
+      - 20031:22
+
+    volumes:
+      - type: volume
+        source: alpine324
         target: /data

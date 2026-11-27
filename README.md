@@ -155,18 +155,16 @@ example, connect to port 2222.
   operator/admin has to mount it externally, you cannot mount things in these
   environments.
 - `docker exec`/`kubectl exec` are operator actions and have higher capabilities.
+- no `dmesg` for thee.
 
 ## TODO
 
-- [x] Consider /proc/kmsg and `kernel.dmesg_restrict = 0`: we don't want the
-      vesselboxes reading the kernel logs, no dmesg for thee!
-    - [ ] Should I write a note about wsl and `kernel.dmesg_restrict=1`, which defaults
-          to 0 there?
-- [ ] Is an alpine environment useful? (it doesn't use systemd, openrc works different)
+- [x] Is an alpine environment useful? doesn't matter, done it.
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
       init-volume and other subcommands.
-- [ ] Decide what to do with systemd stop signal (SIGRTMIN+3)
+- [ ] Decide what to do with systemd stop signal (SIGRTMIN+3), for example, the alpine env does NOT use it.
 - [ ] nvidia gpu
+- [ ] create examples of uses: database services, nginx, redis/valkey, ai agents(openclaw,hermes,etc)
 
 - [x] Finish and validate Ubuntu 26.04
 - [x] Add an `ALMA_MIRROR` build argument (Alma currently uses the stock repos)
