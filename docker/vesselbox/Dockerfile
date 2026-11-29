@@ -50,6 +50,9 @@ COPY --from=builder --chmod=500 /vesselbox-init /usr/local/sbin/vesselbox-init
 COPY --chmod=500 \
     scripts/entrypoint.sh \
     scripts/init-volume.sh \
+    scripts/vesselbox-disk.sh \
     /usr/local/sbin/
+
+RUN mkdir /data
 
 ENTRYPOINT [ "entrypoint.sh" ]

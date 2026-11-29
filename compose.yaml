@@ -6,7 +6,6 @@ networks:
 
 volumes:
   registry:
-  dev:
   debian12:
   debian13:
   ubuntu2204:
@@ -44,18 +43,28 @@ services:
     hostname: dev
 
     environment:
-      - SRC_TYPE=image
-      - SRC=/images/debian13.docker.tar
-      # this is here just for dev laziness
-      - ROOT_PASSWORD=root
+      - VESSELBOX_SRCTYPE=image
+      - VESSELBOX_SRC=/images/ubuntu24.04.docker.tar
+      - VESSELBOX_DISK=/disk.img
+
+    # the following 2 rules are needed to be able to use loop devices
+    # the "m" may be needed for cgroup v1 systems.
+    # these rules doesn't affect the tenant, as he won't get mknod powers, nor
+    # pre-existing nodes, the real admin can enter the environment and create 
+    # nodes if he wants.
+    device_cgroup_rules:
+      - "c 10:237 rwm"   # loop-control
+      - "b 7:* rwm"      # all loop block devices
 
     ports:
       - 20021:22
 
     volumes:
-      - type: volume
-        source: dev
-        target: /data
+      - type: bind
+        source: ./tmp/dev.img
+        target: /disk.img
+        bind:
+          create_host_path: false
       - type: bind
         source: ./scripts/entrypoint.sh
         target: /usr/local/sbin/entrypoint.sh
@@ -65,6 +74,12 @@ services:
       - type: bind
         source: ./scripts/init-volume.sh
         target: /usr/local/sbin/init-volume.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./scripts/vesselbox-disk.sh
+        target: /usr/local/sbin/vesselbox-disk.sh
         read_only: true
         bind:
           create_host_path: false
@@ -97,7 +112,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/ubuntu22.04.docker.tar
+      - VESSELBOX_SRC=/images/ubuntu22.04.docker.tar
 
     ports:
       - 20022:22
@@ -118,7 +133,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/ubuntu24.04.docker.tar
+      - VESSELBOX_SRC=/images/ubuntu24.04.docker.tar
 
     ports:
       - 20023:22
@@ -138,7 +153,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/ubuntu26.04.docker.tar
+      - VESSELBOX_SRC=/images/ubuntu26.04.docker.tar
 
     ports:
       - 20030:22
@@ -159,7 +174,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/debian13.docker.tar
+      - VESSELBOX_SRC=/images/debian13.docker.tar
 
     ports:
       - 20029:22
@@ -180,7 +195,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/debian12.docker.tar
+      - VESSELBOX_SRC=/images/debian12.docker.tar
 
     ports:
       - 20025:22
@@ -201,7 +216,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/rockylinux9.docker.tar
+      - VESSELBOX_SRC=/images/rockylinux9.docker.tar
 
     ports:
       - 20026:22
@@ -222,7 +237,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/rockylinux10.docker.tar
+      - VESSELBOX_SRC=/images/rockylinux10.docker.tar
 
 
     ports:
@@ -244,7 +259,7 @@ services:
       - manual
 
     environment:
-      - SRC=/images/almalinux10.docker.tar
+      - VESSELBOX_SRC=/images/almalinux10.docker.tar
 
 
     ports:
@@ -269,7 +284,7 @@ services:
     stop_signal: SIGTERM
 
     environment:
-      - SRC=/images/alpine3.24.docker.tar
+      - VESSELBOX_SRC=/images/alpine3.24.docker.tar
 
     ports:
       - 20031:22

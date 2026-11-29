@@ -98,6 +98,8 @@ prepare_volume() {
 
 pre_checks
 
+/usr/local/sbin/vesselbox-disk.sh
+
 prepare_volume
 
 # Some docs said to add env var container=docker, but I found it works without,
@@ -109,6 +111,9 @@ size=$(stty size < /dev/console 2>/dev/null)
 if [ -z "$size" ] || [ "$size" = "0 0" ]; then
     export TERM=dumb
 fi
+
+# do not expose the bootstrap configuration to the environment
+for _v in ${!VESSELBOX_@}; do unset "$_v"; done
 
 # Pull the old switcheroo: pivot, priv, exec
 exec /usr/local/sbin/vesselbox-init "$VOLUME_DIR" -- "$@"

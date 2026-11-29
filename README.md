@@ -69,7 +69,7 @@ services:
       service: vesselbox-from-dist
   
     environment:
-      - SRC=/images/ubuntu24.04.docker.tar
+      - VESSELBOX_SRC=/images/ubuntu24.04.docker.tar
 
     # forward at least port 22 for ssh.
     ports:
@@ -170,14 +170,4 @@ example, connect to port 2222.
 - [ ] nvidia gpu
 - [ ] create examples of uses: database services, nginx, redis/valkey, ai agents(~~openclown~~ OpenClaw,~~Messmer~~ Hermes Agent, etc)
 - [ ] Helm chart / raw manifests 
-- [ ] Consider this I read somewhere:
-  ```
-  $ docker run --privileged --name some-docker -d \
-  	... \
-  	--ulimit nofile=-1 \
-  	--ulimit nproc=-1 \
-  	--ulimit core=-1 \
-  	--pids-limit -1 \
-  	--oom-score-adj -500 \
-  	docker:dind
-  ```
+- [ ] Consider a note about `--oom-score-adj` for important containers.

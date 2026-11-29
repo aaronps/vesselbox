@@ -15,7 +15,7 @@
 
 set -e
 
-VOLUME_DIR="${VOLUME_DIR:-/data}"
+VOLUME_DIR=/data
 REINIT_OP=
 
 while [ $# -ge 1 ]; do case $1 in
@@ -42,46 +42,46 @@ while [ $# -ge 1 ]; do case $1 in
         ;;
 
     --insecure)
-        SRC_REGISTRY_INSECURE=--insecure
+        VESSELBOX_CRANE_ARGS=--insecure
         shift
         ;;
 
     --registry=*)
-        SRC_TYPE=registry
-        SRC="${1#*=}"
+        VESSELBOX_SRCTYPE=registry
+        VESSELBOX_SRC="${1#*=}"
         shift
         ;;
 
     --registry)
         [ $# -lt 2 ] && { echo "--registry requires argument"; exit 1; }
-        SRC_TYPE=registry
-        SRC=$2
+        VESSELBOX_SRCTYPE=registry
+        VESSELBOX_SRC=$2
         shift 2
         ;;
 
     --image=*)
-        SRC_TYPE=image
-        SRC="${1#*=}"
+        VESSELBOX_SRCTYPE=image
+        VESSELBOX_SRC="${1#*=}"
         shift
         ;;
 
     --image)
         [ $# -lt 2 ] && { echo "--image requires argument"; exit 1; }
-        SRC_TYPE=image
-        SRC=$2
+        VESSELBOX_SRCTYPE=image
+        VESSELBOX_SRC=$2
         shift 2
         ;;
     
     --rootfs=*)
-        SRC_TYPE=rootfs
-        SRC="${1#*=}"
+        VESSELBOX_SRCTYPE=rootfs
+        VESSELBOX_SRC="${1#*=}"
         shift
         ;;
 
     --rootfs)
         [ $# -lt 2 ] && { echo "--rootfs requires argument"; exit 1; }
-        SRC_TYPE=rootfs
-        SRC=$2
+        VESSELBOX_SRCTYPE=rootfs
+        VESSELBOX_SRC=$2
         shift 2
         ;;
 
@@ -123,8 +123,8 @@ pre_checks() {
     test -e "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR does not exists"; exit 1; }
     test -d "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR is not a directory"; exit 1; }
     
-    test -n "$SRC" || { echo "Source not set (SRC)"; exit 1; }
-    case "$SRC_TYPE" in
+    test -n "$VESSELBOX_SRC" || { echo "Source not set (VESSELBOX_SRC)"; exit 1; }
+    case "$VESSELBOX_SRCTYPE" in
         registry|image|rootfs)
             ;;
         *)
@@ -141,9 +141,9 @@ config_ssh() {
 }
 
 setup_root_password() {
-    if [ -n "$ROOT_PASSWORD" ]; then
+    if [ -n "$VESSELBOX_PASSWORD" ]; then
         echo "Setting root password from environment variable"
-        echo "root:$ROOT_PASSWORD" | chpasswd -R $VOLUME_DIR || { echo "Root password update failed"; exit 1; }
+        echo "root:$VESSELBOX_PASSWORD" | chpasswd -R $VOLUME_DIR || { echo "Root password update failed"; exit 1; }
         return
     fi
     
@@ -174,10 +174,17 @@ setup_root_password() {
 
 pre_checks
 
+/usr/local/sbin/vesselbox-disk.sh
 
 # more data collection
 
-VOLUME_HAS_DATA=$(find $VOLUME_DIR -maxdepth 0 ! -empty)
+VOLUME_HAS_DATA=$(find $VOLUME_DIR -mindepth 1 -maxdepth 1)
+
+# if only contains lost+found, delete it and be done with it
+if [ "$VOLUME_HAS_DATA" = "$VOLUME_DIR/lost+found" ]; then
+    rm -rf $VOLUME_DIR/lost+found
+    VOLUME_HAS_DATA=
+fi
 
 
 # final tests before running dangerous code
@@ -200,15 +207,15 @@ esac
 
 echo "Extracting data..."
 
-case $SRC_TYPE in
+case $VESSELBOX_SRCTYPE in
     registry)
-        crane export $SRC_REGISTRY_INSECURE $SRC - | tar -xC $VOLUME_DIR
+        crane export $VESSELBOX_CRANE_ARGS $VESSELBOX_SRC - | tar -xC $VOLUME_DIR
         ;;
     image)
-        crane export - - < $SRC | tar -xC $VOLUME_DIR
+        crane export - - < $VESSELBOX_SRC | tar -xC $VOLUME_DIR
         ;;
     rootfs)
-        tar -xC $VOLUME_DIR -f $SRC
+        tar -xC $VOLUME_DIR -f $VESSELBOX_SRC
         ;;
 esac
 

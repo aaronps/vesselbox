@@ -13,6 +13,8 @@ use it like a real server.
 - `scripts/entrypoint.sh` — set up the data volume before vesselbox-init.
 - `scripts/init-volume.sh` — fills `/data` from any of the supported sources;
   sets the root password.
+- `scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/data` through a
+  loop device in the bootstrap.
 - `seccomp/vesselbox.json` — required seccomp profile.
 - `compose.yaml` — `dev` service (bind-mounts `scripts/` and `dist/`) plus
   per-distro services and a local `registry` (zot) for development.
@@ -35,8 +37,7 @@ Environment tarball (same pattern for every `docker/<env>`):
 
 ## Manual test
 
-1. Set `dev`'s `SRC` in `compose.yaml` (e.g. `/images/debian13.docker.tar`);
-   `ROOT_PASSWORD=root` is already set.
+1. Set `dev`'s `VESSELBOX_SRC` in `compose.yaml` (e.g. `/images/debian13.docker.tar`).
 2. `docker compose run --rm --entrypoint init-volume.sh dev --reinit`
    (`--overwrite` extracts over existing data instead of wiping).
 3. start: `docker compose up -d dev`, then `ssh -p 20021 root@localhost` or use
@@ -66,5 +67,5 @@ install a package, restart, verify it persisted.
 
 - Fresh environments have no package lists; run `apt-get update` / `dnf makecache` first.
 - docker / docker compose `exec` lands inside the environment, not in the bootstrap, this is the intended way, bootstrap environment dissapears after boot.
-- When reinitializing volumes set the ROOT_PASSWORD environment variable, without it the operation will ask interactively for it and fail.
+- When reinitializing volumes set the VESSELBOX_PASSWORD environment variable, without it the operation will ask interactively for it and fail.
  

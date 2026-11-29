@@ -29,7 +29,7 @@ services:
       service: vesselbox
     
     environment:
-      - SRC_TYPE=image
+      - VESSELBOX_SRCTYPE=image
 
     volumes:
       - type: bind
@@ -44,5 +44,5 @@ services:
       service: vesselbox
     
     environment:
-      - SRC_TYPE=registry
-      - SRC_REGISTRY_INSECURE=--insecure
+      - VESSELBOX_SRCTYPE=registry
+      - VESSELBOX_CRANE_ARGS=--insecure
