@@ -60,9 +60,6 @@ static const int extra_bounding_capabilities[] = {
     CAP_SETFCAP,
 };
 
-/* temporary mount point for the old root, inside the new root */
-#define OLD_PIVOT_ROOT ".vesselbox-pivot"
-
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 static void die(const char *what)
@@ -148,25 +145,22 @@ static void pivot_into(const char *new_root)
     if (chdir(new_root) == -1)
         die("chdir new root");
 
-    if (mkdir(OLD_PIVOT_ROOT, 0700) == -1 && errno != EEXIST)
-        die("mkdir " OLD_PIVOT_ROOT);
-
-    if (syscall(SYS_pivot_root, ".", OLD_PIVOT_ROOT) == -1) {
+    /* the new root is tenant controlled, so do not create anything in it: with
+     * put_old == new_root the old root is stacked on top of "/" and can be
+     * lazily unmounted from the current directory. the unmount has to happen
+     * before chdir("/") because until then "/" still is the old root. */
+    if (syscall(SYS_pivot_root, ".", ".") == -1) {
         if (errno == EPERM)
             fprintf(stderr,"vesselbox-init: pivot_root: EPERM - is the seccomp profile applied?\n");
 
         die("pivot_root");
     }
 
-    if (chdir("/") == -1)
-        die("chdir /");
-
-    if (umount2("/" OLD_PIVOT_ROOT, MNT_DETACH) == -1)
+    if (umount2(".", MNT_DETACH) == -1)
         die("umount2 old root");
 
-    if (rmdir("/" OLD_PIVOT_ROOT) == -1 && errno != ENOENT)
-        fprintf(stderr, "vesselbox-init: warning: rmdir /%s: %s\n",
-            OLD_PIVOT_ROOT, strerror(errno));
+    if (chdir("/") == -1)
+        die("chdir /");
 
     /* if the old root is still stacked on top of / (by weird chance) the user
      * might be able to see the outer filesystem (the vesselbox image). */
