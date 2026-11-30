@@ -132,6 +132,7 @@ CREATE_ARGS=(
     --stop-signal SIGRTMIN+3
     --cap-add SYS_ADMIN
     --security-opt "seccomp=$SECCOMP"
+    --cgroupns=private
     --read-only
     --tmpfs /tmp
     -v "$NAME:/data"
