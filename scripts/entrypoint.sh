@@ -83,13 +83,12 @@ prepare_volume() {
     mount -t tmpfs tmpfs $VOLUME_DIR/run
     mkdir $VOLUME_DIR/run/lock
     mount -t tmpfs tmpfs $VOLUME_DIR/run/lock
-    mount --bind /proc $VOLUME_DIR/proc
-    mount --bind /sys $VOLUME_DIR/sys
 
     # systemd required: rw cgroups
     mount -o remount,rw /sys/fs/cgroup
-    mount --bind /sys/fs/cgroup $VOLUME_DIR/sys/fs/cgroup
 
+    mount --rbind /proc $VOLUME_DIR/proc
+    mount --rbind /sys $VOLUME_DIR/sys
     mount --rbind /dev $VOLUME_DIR/dev
     
     # Without utmp you won't see 'who's logged in, touch it for best-effort.
