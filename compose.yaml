@@ -61,7 +61,7 @@ services:
 
     volumes:
       - type: bind
-        source: ./tmp/dev.img
+        source: ./dist/dev.img
         target: /disk.img
         bind:
           create_host_path: false
