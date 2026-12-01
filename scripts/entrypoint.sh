@@ -63,6 +63,38 @@ EOF
     grep -vE '^[[:space:]]*(#|;|$)' /etc/resolv.conf >> "$resolv" || true
 }
 
+# work in progress
+setup_proc() {
+    mount --bind /dev/null /proc/partitions
+    mount --bind /dev/null /proc/diskstats
+    mount --bind /dev/null /proc/swaps
+
+    mount --rbind /proc $VOLUME_DIR/proc
+}
+
+# work in progress
+setup_sysfs() {
+    local sys_overlay=/tmp/.vesselbox-sys
+
+    mkdir -p "$sys_overlay/upper" "$sys_overlay/work"
+
+    mount -t overlay overlay \
+        -o "lowerdir=/sys,upperdir=$sys_overlay/upper,workdir=$sys_overlay/work" \
+        "$VOLUME_DIR/sys"
+
+    rm -rf "$VOLUME_DIR/sys/firmware" \
+           "$VOLUME_DIR/sys/block/*" \
+           "$VOLUME_DIR/sys/class/block/*" \
+           "$VOLUME_DIR/sys/dev/block/*" 
+        #    "$VOLUME_DIR/sys/devices/virtual/block/*"
+        #    "$VOLUME_DIR/sys/class/scsi_disk/*" 
+
+
+    mount -o remount,rw /sys/fs/cgroup
+    mount --rbind /sys/fs/cgroup "$VOLUME_DIR/sys/fs/cgroup"
+    mount -o remount,ro "$VOLUME_DIR/sys"
+}
+
 prepare_volume() {
     cp /etc/hostname $VOLUME_DIR/etc/hostname
     
@@ -87,8 +119,11 @@ prepare_volume() {
     # systemd required: rw cgroups
     mount -o remount,rw /sys/fs/cgroup
 
+    # setup_proc
     mount --rbind /proc $VOLUME_DIR/proc
+    # setup_sysfs
     mount --rbind /sys $VOLUME_DIR/sys
+    
     mount --rbind /dev $VOLUME_DIR/dev
     
     # Without utmp you won't see 'who's logged in, touch it for best-effort.
@@ -111,8 +146,9 @@ if [ -z "$size" ] || [ "$size" = "0 0" ]; then
     export TERM=dumb
 fi
 
+MODE=${VESSELBOX_MODE:-chroot}
+
 # do not expose the bootstrap configuration to the environment
 for _v in ${!VESSELBOX_@}; do unset "$_v"; done
 
-# Pull the old switcheroo: pivot, priv, exec
-exec /usr/local/sbin/vesselbox-init "$VOLUME_DIR" -- "$@"
+exec /usr/local/sbin/vesselbox-init "$MODE" "$VOLUME_DIR" -- "$@"

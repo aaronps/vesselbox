@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * vesselbox-init: pivot into the new-root filesystem and drop the bootstrap
- * capabilities before exec'ing PID 1. May require custom seccomp.
+ * vesselbox-init: pivot or chroot into the new-root filesystem and drop the
+ * bootstrap capabilities before exec'ing PID 1. May require custom seccomp.
  *
- * Usage: vesselbox-init <new-root> -- <command> [args...]
+ * Usage: vesselbox-init pivot|chroot <new-root> -- <command> [args...]
  *
  */
 #define _GNU_SOURCE
@@ -176,18 +176,32 @@ static void pivot_into(const char *new_root)
     }
 }
 
+static void chroot_into(const char *new_root)
+{
+    if (chroot(new_root) == -1)
+        die("chroot");
+
+    if (chdir("/") == -1)
+        die("chdir /");
+}
+
 static void usage(void)
 {
-    fprintf(stderr, "usage: vesselbox-init <new-root> -- <command> [args...]\n");
+    fprintf(stderr, "usage: vesselbox-init pivot|chroot <new-root> -- <command> [args...]\n");
     _exit(2);
 }
 
 int main(int argc, char **argv)
 {
-    if (argc < 4 || strcmp(argv[2], "--") != 0)
+    if (argc < 5 || strcmp(argv[3], "--") != 0)
         usage();
 
-    pivot_into(argv[1]);
+    if (strcmp(argv[1], "pivot") == 0)
+        pivot_into(argv[2]);
+    else if (strcmp(argv[1], "chroot") == 0)
+        chroot_into(argv[2]);
+    else
+        usage();
 
     // this is --securebits=+noroot
     if (prctl(PR_SET_SECUREBITS, SECBIT_NOROOT) == -1)
@@ -195,7 +209,7 @@ int main(int argc, char **argv)
 
     setup_capabilities();
 
-    execvp(argv[3], &argv[3]);
+    execvp(argv[4], &argv[4]);
 
     fprintf(stderr, "vesselbox-init: execv %s: %s\n", argv[3], strerror(errno));
     return 127;
