@@ -15,7 +15,7 @@
 
 set -e
 
-VOLUME_DIR=/data
+VOLUME_DIR=/tenant
 if [ "$#" -eq 0 ]; then
     set -- /usr/sbin/init
 fi

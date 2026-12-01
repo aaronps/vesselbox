@@ -15,7 +15,7 @@
 
 set -e
 
-VOLUME_DIR=/data
+VOLUME_DIR=/tenant
 REINIT_OP=
 
 while [ $# -ge 1 ]; do case $1 in
@@ -93,7 +93,7 @@ while [ $# -ge 1 ]; do case $1 in
         echo "Options:"
         echo "  --reinit              Delete existing volume data before extracting"
         echo "  --overwrite           Extract over existing volume data (may cause issues)"
-        echo "  --volume=PATH         Volume mount point (default: /data)"
+        echo "  --volume=PATH         Volume mount point (default: /tenant)"
         echo "  --volume PATH         Volume mount point (alternative form)"
         echo "  --insecure            Allow insecure registry connections"
         echo "  --registry=URL        Pull and extract image from a container registry"
@@ -105,8 +105,8 @@ while [ $# -ge 1 ]; do case $1 in
         echo "  --help                Show this help message"
         echo ""
         echo "Examples:"
-        echo "  $(basename $0) --volume=/mnt/data --registry=myregistry.com/myimage:latest"
-        echo "  $(basename $0) --volume=/data --rootfs=/path/to/rootfs.tar.gz --reinit"
+        echo "  $(basename $0) --volume=/mnt/tenant --registry=myregistry.com/myimage:latest"
+        echo "  $(basename $0) --volume=/tenant --rootfs=/path/to/rootfs.tar.gz --reinit"
         echo "  $(basename $0) --image=/path/to/image.tar --overwrite"
         exit 0
         ;;

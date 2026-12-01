@@ -36,11 +36,13 @@ services:
       driver: local
 
   dev:
+    hostname: dev
     extends:
       file: vesselbox-service.yaml
       service: vesselbox
 
-    hostname: dev
+    profiles:
+      - manual
 
     environment:
       - VESSELBOX_SRCTYPE=image
@@ -84,6 +86,12 @@ services:
         bind:
           create_host_path: false
       - type: bind
+        source: ./scripts/vesselbox-tenant
+        target: /usr/local/sbin/vesselbox-tenant
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ./dist
         target: /images
         read_only: true
@@ -120,7 +128,7 @@ services:
     volumes:
       - type: volume
         source: ubuntu2204
-        target: /data
+        target: /tenant
 
 
   ubuntu2404:
@@ -141,7 +149,7 @@ services:
     volumes:
       - type: volume
         source: ubuntu2404
-        target: /data
+        target: /tenant
 
   ubuntu2604:
     hostname: ubuntu2604
@@ -161,7 +169,7 @@ services:
     volumes:
       - type: volume
         source: ubuntu2604
-        target: /data
+        target: /tenant
 
   debian13:
     hostname: debian13
@@ -182,7 +190,7 @@ services:
     volumes:
       - type: volume
         source: debian13
-        target: /data
+        target: /tenant
 
   debian12:
     hostname: debian12
@@ -203,7 +211,7 @@ services:
     volumes:
       - type: volume
         source: debian12
-        target: /data
+        target: /tenant
 
   rockylinux9:
     hostname: rockylinux9
@@ -224,7 +232,7 @@ services:
     volumes:
       - type: volume
         source: rockylinux9
-        target: /data
+        target: /tenant
 
   rockylinux10:
     hostname: rockylinux10
@@ -246,7 +254,7 @@ services:
     volumes:
       - type: volume
         source: rockylinux10
-        target: /data
+        target: /tenant
 
   almalinux10:
     hostname: almalinux10
@@ -268,7 +276,7 @@ services:
     volumes:
       - type: volume
         source: almalinux10
-        target: /data
+        target: /tenant
 
   alpine324:
     hostname: alpine324
@@ -292,4 +300,4 @@ services:
     volumes:
       - type: volume
         source: alpine324
-        target: /data
+        target: /tenant

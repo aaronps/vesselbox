@@ -14,12 +14,12 @@
 # limitations under the License.
 
 
-# if $VESSELBOX_DISK is defined, mount it to /data as a loop device. It is
+# if $VESSELBOX_DISK is defined, mount it to /tenant as a loop device. It is
 # automatically freed on container exit
 
 set -eu
 
-VOLUME_DIR=/data
+VOLUME_DIR=/tenant
 MAX_TRIES=10
 LOOPDEV=
 

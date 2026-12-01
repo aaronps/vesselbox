@@ -211,6 +211,6 @@ int main(int argc, char **argv)
 
     execvp(argv[4], &argv[4]);
 
-    fprintf(stderr, "vesselbox-init: execv %s: %s\n", argv[3], strerror(errno));
+    fprintf(stderr, "vesselbox-init: execvp %s: %s\n", argv[4], strerror(errno));
     return 127;
 }

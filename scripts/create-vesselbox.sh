@@ -116,7 +116,7 @@ if [ -n "$RUN_INIT" ]; then
         --security-opt "seccomp=$SECCOMP" \
         --read-only \
         --tmpfs /tmp \
-        -v "$NAME:/data" \
+        -v "$NAME:/tenant" \
         -v "$IMAGE:/image.docker.tar:ro" \
         --entrypoint init-volume.sh \
         vesselbox/vesselbox \
@@ -135,7 +135,7 @@ CREATE_ARGS=(
     --cgroupns=private
     --read-only
     --tmpfs /tmp
-    -v "$NAME:/data"
+    -v "$NAME:/tenant"
 )
 
 for PORT in "${PORTS[@]}"; do

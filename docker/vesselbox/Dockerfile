@@ -51,8 +51,9 @@ COPY --chmod=500 \
     scripts/entrypoint.sh \
     scripts/init-volume.sh \
     scripts/vesselbox-disk.sh \
+    scripts/vesselbox-tenant \
     /usr/local/sbin/
 
-RUN mkdir /data
+RUN mkdir /tenant
 
 ENTRYPOINT [ "entrypoint.sh" ]

@@ -76,10 +76,10 @@ services:
       - 12345:22
 
     volumes:
-      # mount mybox volume in /data
+      # mount mybox volume in /tenant
       - type: volume
         source: mybox
-        target: /data
+        target: /tenant
 
 ```
 

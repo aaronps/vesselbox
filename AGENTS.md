@@ -1,20 +1,23 @@
 # AGENTS.md
 
 vesselbox runs lightweight, VPS-like environments inside containers. A bootstrap
-Alpine container prepares a data volume, `pivot_root`s into it (via the static
-`vesselbox-init` helper) and runs `systemd` there; users connect over SSH and
-use it like a real server.
+Alpine container prepares a data volume, chroots or pivot into it via the static
+`vesselbox-init` helper and runs `systemd` there; users connect over SSH and use
+it like a real server.
 
 ## Layout
 
-- `docker/vesselbox/` — the bootstrap image; `vesselbox-init.c` (built static)
-  pivots into the volume, drops capabilities, execs PID 1.
+- `docker/vesselbox/` — the bootstrap image; `vesselbox-init.c` chroots or pivots
+  into the volume, drops capabilities, execs PID 1.
 - `docker/<env>/` — one Dockerfile per environment to adjust for differences.
-- `scripts/entrypoint.sh` — set up the data volume before vesselbox-init.
-- `scripts/init-volume.sh` — fills `/data` from any of the supported sources;
+- `scripts/entrypoint.sh` — set up the tenant volume before vesselbox-init;
+  `VESSELBOX_MODE` selects `chroot` (default) or `pivot`.
+- `scripts/init-volume.sh` — fills `/tenant` from any of the supported sources;
   sets the root password.
-- `scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/data` through a
+- `scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/tenant` through a
   loop device in the bootstrap.
+- `scripts/vesselbox-tenant` — enter the tenant from the bootstrap with only
+  the tenant's own capabilities.
 - `seccomp/vesselbox.json` — required seccomp profile.
 - `compose.yaml` — `dev` service (bind-mounts `scripts/` and `dist/`) plus
   per-distro services and a local `registry` (zot) for development.
@@ -40,11 +43,11 @@ Environment tarball (same pattern for every `docker/<env>`):
 1. Set `dev`'s `VESSELBOX_SRC` in `compose.yaml` (e.g. `/images/debian13.docker.tar`).
 2. `docker compose run --rm --entrypoint init-volume.sh dev --reinit`
    (`--overwrite` extracts over existing data instead of wiping).
-3. start: `docker compose up -d dev`, then `ssh -p 20021 root@localhost` or use
-   `docker compose exec dev bash` to enter the environment with sys_admin.
+3. start: `docker compose up -d dev`, then `ssh -p 20021 root@localhost`; or use
+   `docker compose exec dev bash` to enter the bootstrap and `vesselbox-tenant`
+   or `exec vesselbox-tenant` to enter the environment.
 4. stop: `docker compose down dev`.
-5. Always name the service: a bare `docker compose up` also starts the
-   registry-based services with uninitialized volumes.
+5. Always name the service: a bare `docker compose up` doesn't start any service.
 
 Smoke checks: `systemctl is-system-running`, `systemctl --failed`, ssh login,
 install a package, restart, verify it persisted.
@@ -66,6 +69,8 @@ install a package, restart, verify it persisted.
 ## Vesselbox notes
 
 - Fresh environments have no package lists; run `apt-get update` / `dnf makecache` first.
-- docker / docker compose `exec` lands inside the environment, not in the bootstrap, this is the intended way, bootstrap environment dissapears after boot.
+- docker / docker compose `exec` lands in the bootstrap in the default `chroot`
+  mode: use `vesselbox-tenant` to enter the environment. In `pivot` mode
+  exec lands inside the environment and the bootstrap disappears after boot.
 - When reinitializing volumes set the VESSELBOX_PASSWORD environment variable, without it the operation will ask interactively for it and fail.
  
