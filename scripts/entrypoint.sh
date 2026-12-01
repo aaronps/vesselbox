@@ -140,15 +140,11 @@ prepare_volume
 # we will see.
 # export container=docker
 
-# we need to force a dumb terminal if there is no console or it has no size
-size=$(stty size < /dev/console 2>/dev/null)
-if [ -z "$size" ] || [ "$size" = "0 0" ]; then
+# create the vesselbox-console if needed
+if [ ! -e /dev/console ]; then
     export TERM=dumb
+    touch "$VOLUME_DIR/run/vesselbox-console"
+    /usr/local/sbin/vesselbox-console "$VOLUME_DIR/dev/console" || true
 fi
 
-MODE=${VESSELBOX_MODE:-chroot}
-
-# do not expose the bootstrap configuration to the environment
-for _v in ${!VESSELBOX_@}; do unset "$_v"; done
-
-exec /usr/local/sbin/vesselbox-init "$MODE" "$VOLUME_DIR" -- "$@"
+exec /usr/local/sbin/vesselbox-init supervise "$VOLUME_DIR" -- "$@"

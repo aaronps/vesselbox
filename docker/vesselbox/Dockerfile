@@ -27,9 +27,10 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apt-lists-${CACHE
     apk update \
  && apk add --no-cache gcc musl-dev linux-headers
 
-COPY docker/vesselbox/vesselbox-init.c /src/vesselbox-init.c
+COPY docker/vesselbox/vesselbox-init.c docker/vesselbox/vesselbox-console.c /src/
 
-RUN gcc -O2 -static -s -Wall -Wextra -o /vesselbox-init /src/vesselbox-init.c
+RUN gcc -O2 -static -s -Wall -Wextra -o /vesselbox-init /src/vesselbox-init.c \
+ && gcc -O2 -static -s -Wall -Wextra -o /vesselbox-console /src/vesselbox-console.c
 
 # main result
 FROM $REGISTRY/library/alpine:3.24.2
@@ -45,7 +46,10 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apt-lists-${CACHE
 # cleanup root groups, useful when admin execs in
 RUN sed -i -E '/^root:/! { s/root,//g; s/,root//g; s/:root$/:/ }' /etc/group
 
-COPY --from=builder --chmod=500 /vesselbox-init /usr/local/sbin/vesselbox-init
+COPY --from=builder --chmod=500 \
+    /vesselbox-init \
+    /vesselbox-console \
+    /usr/local/sbin/
 
 COPY --chmod=500 \
     scripts/entrypoint.sh \

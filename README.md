@@ -70,6 +70,8 @@ services:
   
     environment:
       - VESSELBOX_SRC=/images/ubuntu24.04.docker.tar
+      # this is for systemd
+      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     # forward at least port 22 for ssh.
     ports:
@@ -112,7 +114,7 @@ services:
 
    You can enter the environment directly for administration
    ```sh
-   docker compose exec mybox bash
+   docker compose exec mybox vesselbox-tenant
    ```
 
    Note that you can run any service in it, for example mysql/mariadb, then
@@ -164,9 +166,11 @@ example, connect to port 2222.
 
 ## TODO
 
+- [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
+- [ ] now not using pivot_root, seccomp needs review
+- [ ] remove the allow root login from init-volume, is a remnant of an old version
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
       init-volume and other subcommands.
-- [ ] Decide what to do with systemd stop signal (SIGRTMIN+3), for example, the alpine env does NOT use it.
 - [ ] nvidia gpu
 - [ ] create examples of uses: database services, nginx, redis/valkey, ai agents(~~openclown~~ OpenClaw,~~Messmer~~ Hermes Agent, etc)
 - [ ] Helm chart / raw manifests 

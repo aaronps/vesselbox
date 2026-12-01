@@ -13,30 +13,43 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * vesselbox-init: pivot or chroot into the new-root filesystem and drop the
- * bootstrap capabilities before exec'ing PID 1. May require custom seccomp.
+ * vesselbox-init: runs the tenant. May require custom seccomp.
  *
- * Usage: vesselbox-init pivot|chroot <new-root> -- <command> [args...]
+ * Usage:
+ *   vesselbox-init supervise <new-root> -- <command> [args...]
+ *   vesselbox-init enter <new-root> -- <command> [args...]
  *
+ * VESSELBOX_SIGNAL the signal sent to the tenant's PID 1 to exit, default SIGTERM.
  */
 #define _GNU_SOURCE
 
+#include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
-#include <stdio.h>
+#include <signal.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
+#include <sched.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 
 #include <linux/capability.h>
 #include <linux/securebits.h>
+
+#define PATHBUF 512
+
+/* /tmp is the container's tmpfs */
+#define TENANT_PID_FILE "/tmp/tenant.pid"
 
 /* allowed capabilities (ambient, inheritable, permitted and effective) */
 static const int allowed_capabilities[] = {
@@ -60,12 +73,164 @@ static const int extra_bounding_capabilities[] = {
     CAP_SETFCAP,
 };
 
+/* signals received by the supervisor that mean "stop the tenant" */
+static const int exit_signals[] = {
+    SIGTERM, SIGINT, SIGQUIT, SIGHUP,
+};
+
+/* docker's masked and read-only paths below /proc, re-applied to the tenant's
+ * fresh procfs (docker's defaults, see moby oci/defaults.go) 
+ * NOTE: this needs review, could it be done by reading the current mounts? */
+static const char *proc_masks[] = {
+    "/proc/acpi", "/proc/asound", "/proc/interrupts", "/proc/kcore",
+    "/proc/keys", "/proc/latency_stats", "/proc/sched_debug", "/proc/scsi",
+    "/proc/timer_list", "/proc/timer_stats",
+    "/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys", "/proc/sysrq-trigger",
+};
+
+/* Resolve the signals using docker's numbering (moby SignalMap) */
+#define RT_SIGNAL_MIN 34
+#define RT_SIGNAL_MAX 64
+
+struct signal_name {
+    const char *name;
+    int sig;
+};
+
+static const struct signal_name signal_names[] = {
+    { "HUP", SIGHUP },      { "INT", SIGINT },      { "QUIT", SIGQUIT },
+    { "ILL", SIGILL },      { "TRAP", SIGTRAP },    { "ABRT", SIGABRT },
+    { "BUS", SIGBUS },      { "FPE", SIGFPE },      { "USR1", SIGUSR1 },
+    { "SEGV", SIGSEGV },    { "USR2", SIGUSR2 },    { "PIPE", SIGPIPE },
+    { "ALRM", SIGALRM },    { "TERM", SIGTERM },    { "CHLD", SIGCHLD },
+    { "CONT", SIGCONT },    { "STOP", SIGSTOP },    { "TSTP", SIGTSTP },
+    { "TTIN", SIGTTIN },    { "TTOU", SIGTTOU },    { "URG", SIGURG },
+    { "XCPU", SIGXCPU },    { "XFSZ", SIGXFSZ },    { "VTALRM", SIGVTALRM },
+    { "PROF", SIGPROF },    { "WINCH", SIGWINCH },  { "IO", SIGIO },
+    { "PWR", SIGPWR },      { "SYS", SIGSYS },
+};
+
+static volatile sig_atomic_t tenant_pid;
+
+static int tenant_signal = SIGTERM;
+
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 static void die(const char *what)
 {
     fprintf(stderr, "vesselbox-init: %s: %s\n", what, strerror(errno));
     _exit(1);
+}
+
+static void bad_signal(const char *spec)
+{
+    fprintf(stderr,
+        "vesselbox-init: invalid VESSELBOX_SIGNAL \"%s\"\n"
+        "  accepted: SIGTERM, term, SIGHUP, SIGRTMIN+3, RTMAX-1, 37, 0x25\n",
+        spec);
+    _exit(2);
+}
+
+static int check_signal(const char *spec, int sig)
+{
+    if (sig < 1 || sig > RT_SIGNAL_MAX)
+        bad_signal(spec);
+
+    return sig;
+}
+
+/* SIGTERM, term, SIGRTMIN+3, RTMAX-1, 37, 0x25 */
+static int parse_signal(const char *spec)
+{
+    char up[32];
+    const char *p;
+    size_t i;
+
+    if (!spec || !*spec)
+        return SIGTERM;
+
+    if (strlen(spec) >= sizeof(up))
+        bad_signal(spec);
+
+    for (i = 0; spec[i]; i++)
+        up[i] = (char)toupper((unsigned char)spec[i]);
+    up[i] = '\0';
+
+    p = up;
+    if (strncmp(p, "SIG", 3) == 0)
+        p += 3;
+
+    if (isdigit((unsigned char)p[0])) {
+        char *end;
+        long v;
+
+        if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X'))
+            v = strtol(p + 2, &end, 16);
+        else
+            v = strtol(p, &end, 10);
+
+        if (*end != '\0')
+            bad_signal(spec);
+
+        return check_signal(spec, (int)v);
+    }
+
+    if (strncmp(p, "RTMIN", 5) == 0 || strncmp(p, "RTMAX", 5) == 0) {
+        int base = p[3] == 'I' ? RT_SIGNAL_MIN : RT_SIGNAL_MAX;
+        const char *off = p + 5;
+        long delta = 0;
+
+        if (*off) {
+            char *end;
+            bool plus = *off == '+';
+
+            if (*off != '+' && *off != '-')
+                bad_signal(spec);
+
+            delta = strtol(off + 1, &end, 10);
+            if (end == off + 1 || *end != '\0')
+                bad_signal(spec);
+
+            if (!plus)
+                delta = -delta;
+        }
+
+        return check_signal(spec, (int)(base + delta));
+    }
+
+    for (i = 0; i < ARRAY_SIZE(signal_names); i++)
+        if (strcmp(p, signal_names[i].name) == 0)
+            return check_signal(spec, signal_names[i].sig);
+
+    bad_signal(spec);
+    return SIGTERM;
+}
+
+/* remove VESSELBOX_* from the environment */
+static void cleanup_environment(void)
+{
+    static const char prefix[] = "VESSELBOX_";
+
+    for (char **e = environ; e && *e; ) {
+        char name[64];
+        size_t len;
+
+        if (strncmp(*e, prefix, sizeof(prefix) - 1) != 0) {
+            e++;
+            continue;
+        }
+
+        const char *eq = strchr(*e, '=');
+        len = eq ? (size_t)(eq - *e) : strlen(*e);
+        if (len >= sizeof(name))
+            len = sizeof(name) - 1;
+
+        memcpy(name, *e, len);
+        name[len] = '\0';
+
+        unsetenv(name);
+        e = environ; /* unsetenv() may move the array */
+    }
 }
 
 static bool is_listed_capability(int cap)
@@ -136,46 +301,6 @@ static void setup_capabilities(void)
             die("PR_CAP_AMBIENT_RAISE");
 }
 
-static void pivot_into(const char *new_root)
-{
-    struct stat stat_before, stat_after;
-    if (stat(new_root, &stat_before) == -1)
-        die("stat new root");
-
-    if (chdir(new_root) == -1)
-        die("chdir new root");
-
-    /* the new root is tenant controlled, so do not create anything in it: with
-     * put_old == new_root the old root is stacked on top of "/" and can be
-     * lazily unmounted from the current directory. the unmount has to happen
-     * before chdir("/") because until then "/" still is the old root. */
-    if (syscall(SYS_pivot_root, ".", ".") == -1) {
-        if (errno == EPERM)
-            fprintf(stderr,"vesselbox-init: pivot_root: EPERM - is the seccomp profile applied?\n");
-
-        die("pivot_root");
-    }
-
-    if (umount2(".", MNT_DETACH) == -1)
-        die("umount2 old root");
-
-    if (chdir("/") == -1)
-        die("chdir /");
-
-    /* if the old root is still stacked on top of / (by weird chance) the user
-     * might be able to see the outer filesystem (the vesselbox image). */
-    if (stat("/", &stat_after) == -1)
-        die("stat /");
-
-    if (stat_after.st_dev != stat_before.st_dev) {
-        fprintf(stderr,
-            "vesselbox-init: old root still visible after pivot_root "
-            "(st_dev %lu != %lu), refusing to start\n",
-            (unsigned long)stat_after.st_dev, (unsigned long)stat_before.st_dev);
-        _exit(1);
-    }
-}
-
 static void chroot_into(const char *new_root)
 {
     if (chroot(new_root) == -1)
@@ -185,9 +310,313 @@ static void chroot_into(const char *new_root)
         die("chdir /");
 }
 
+static void go_into_it(char **cmd) {
+    // this is --securebits=+noroot
+    if (prctl(PR_SET_SECUREBITS, SECBIT_NOROOT) == -1)
+        die("PR_SET_SECUREBITS");
+
+    setup_capabilities();
+    cleanup_environment();
+
+    execvp(cmd[0], cmd);
+
+    fprintf(stderr, "vesselbox-init: execvp %s: %s\n", cmd[0], strerror(errno));
+    _exit(127);
+}
+
+/* bind docker's already masked/read-only paths over the tenant's fresh procfs. */
+static void mask_proc(const char *root)
+{
+    size_t i;
+
+    for (i = 0; i < ARRAY_SIZE(proc_masks); i++) {
+        char dst[PATHBUF];
+
+        snprintf(dst, sizeof(dst), "%s%s", root, proc_masks[i]);
+
+        if (mount(proc_masks[i], dst, NULL, MS_BIND, NULL) == -1) {
+            if (errno == ENOENT || errno == ENOTDIR)
+                continue;
+            die("mask /proc");
+        }
+    }
+}
+
+static void supervise_child(const char *root, char **cmd)
+{
+    struct sigaction sa;
+    sigset_t empty;
+    char path[PATHBUF];
+    size_t i;
+
+    /* the supervisor blocked the exit signals before clone() */
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = SIG_DFL;
+    sigemptyset(&sa.sa_mask);
+
+    for (i = 0; i < ARRAY_SIZE(exit_signals); i++)
+        if (sigaction(exit_signals[i], &sa, NULL) == -1)
+            die("sigaction reset");
+
+    sigemptyset(&empty);
+    
+    if (sigprocmask(SIG_SETMASK, &empty, NULL) == -1)
+        die("sigprocmask unblock");
+
+    /* a tty ^C must reach only the supervisor */
+    if (setpgid(0, 0) == -1)
+        die("setpgid");
+
+    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) == -1)
+        die("mount / private");
+
+    /* mount a new procfs for the tenant */
+    snprintf(path, sizeof(path), "%s/proc", root);
+    if (umount2(path, MNT_DETACH) == -1 && errno != EINVAL && errno != ENOENT)
+        die("umount2 proc");
+
+    if (mount("proc", path, "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+        die("mount proc");
+
+    mask_proc(root);
+
+    /* mount a private devpts so admin and tenant are not mixed */
+    snprintf(path, sizeof(path), "%s/dev/pts", root);
+    if (mount("devpts", path, "devpts", MS_NOSUID | MS_NOEXEC,
+              "newinstance,gid=5,mode=620,ptmxmode=666") == -1)
+        die("mount devpts");
+
+    snprintf(path, sizeof(path), "%s/dev/ptmx", root);
+    {
+        char src[PATHBUF];
+
+        snprintf(src, sizeof(src), "%s/dev/pts/ptmx", root);
+        if (mount(src, path, NULL, MS_BIND, NULL) == -1)
+            die("bind /dev/ptmx");
+    }
+
+    chroot_into(root);
+
+    go_into_it(cmd);
+}
+
+static void forward_exit_signal(int signo)
+{
+    int saved_errno = errno;
+    pid_t pid = (pid_t)tenant_pid;
+
+    (void)signo;
+
+    if (pid > 0)
+        kill(pid, tenant_signal);
+
+    errno = saved_errno;
+}
+
+static void save_tenant_pid(pid_t pid)
+{
+    char buf[128];
+    int fd, len;
+
+    fd = open(TENANT_PID_FILE, O_CREAT | O_WRONLY | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd == -1) {
+        fprintf(stderr, "vesselbox-init: create %s: %s\n", TENANT_PID_FILE, strerror(errno));
+        return;
+    }
+
+    len = snprintf(buf, sizeof(buf), "%d", (int)pid);
+    if (write(fd, buf, (size_t)len) != len)
+        fprintf(stderr, "vesselbox-init: write %s: %s\n", TENANT_PID_FILE, strerror(errno));
+
+    close(fd);
+}
+
+static void cleanup_namespace_handles(void)
+{
+    unlink(TENANT_PID_FILE);
+}
+
+/* detach the console so the tenant can use it */
+static void detach_console(void)
+{
+    int fd = open("/dev/console", O_RDWR | O_NOCTTY);
+
+    if (fd == -1)
+        return;
+
+    (void) ioctl(fd, TIOCNOTTY);
+    close(fd);
+}
+
+static void supervise_tenant(const char *root, char **cmd)
+{
+    const char *spec = getenv("VESSELBOX_SIGNAL");
+    struct sigaction sa;
+    sigset_t block, saved;
+    pid_t pid, w;
+    int status;
+    size_t i;
+    unsigned long flags;
+
+    tenant_signal = parse_signal(spec);
+    fprintf(stderr, "vesselbox-init: tenant signal %s -> %d\n",
+            spec && *spec ? spec : "SIGTERM (default)", tenant_signal);
+
+    /* keep the inherited bootstrap capabilities: the child needs CAP_SYS_ADMIN
+     * to build its mount namespace and drops everything before exec'ing */
+
+    sigemptyset(&block);
+    
+    for (i = 0; i < ARRAY_SIZE(exit_signals); i++)
+        sigaddset(&block, exit_signals[i]);
+
+    if (sigprocmask(SIG_BLOCK, &block, &saved) == -1)
+        die("sigprocmask block");
+
+    detach_console();
+
+    flags = CLONE_NEWPID | CLONE_NEWNS | SIGCHLD;
+
+    /* no stack pointer and no CLONE_VM: this is fork() into new namespaces */
+#if defined(__s390__) || defined(__s390x__)
+    pid = (pid_t)syscall(SYS_clone, 0, flags, 0, 0, 0);
+#else
+    pid = (pid_t)syscall(SYS_clone, flags, 0, 0, 0, 0);
+#endif
+
+    if (pid == -1) {
+        if (errno == EPERM)
+            fprintf(stderr, "vesselbox-init: clone: EPERM - is the seccomp profile applied?\n");
+        die("clone(CLONE_NEWPID|CLONE_NEWNS)");
+    }
+
+    if (pid == 0) {
+        supervise_child(root, cmd);
+        _exit(1);
+    }
+
+    tenant_pid = (sig_atomic_t)pid;
+    save_tenant_pid(pid);
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = forward_exit_signal;
+    sa.sa_flags = SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    for (i = 0; i < ARRAY_SIZE(exit_signals); i++)
+        if (sigaction(exit_signals[i], &sa, NULL) == -1)
+            die("sigaction");
+
+    if (sigprocmask(SIG_SETMASK, &saved, NULL) == -1)
+        die("sigprocmask restore");
+
+    /* container PID 1 also reaps bootstrap orphans */
+    status = 0;
+    for (;;) {
+        w = waitpid(-1, &status, 0);
+
+        if (w == -1) {
+            if (errno == EINTR)
+                continue;
+            if (errno == ECHILD)
+                break;
+            die("waitpid");
+        }
+
+        if (w == pid)
+            break;
+    }
+
+    cleanup_namespace_handles();
+
+    if (WIFEXITED(status))
+        _exit(WEXITSTATUS(status));
+
+    if (WIFSIGNALED(status))
+        _exit(128 + WTERMSIG(status));
+
+    _exit(1);
+}
+
+static void enter_tenant(const char *root, char **cmd)
+{
+    char src[PATHBUF], buf[128];
+    int fd, mount_fd, pid_fd, enter_pid, status;
+    pid_t child;
+    ssize_t n;
+
+    fd = open(TENANT_PID_FILE, O_RDONLY | O_CLOEXEC);
+    if (fd == -1) {
+        fprintf(stderr, "vesselbox-init: open %s: %s (is the tenant running?)\n", TENANT_PID_FILE, strerror(errno));
+        _exit(1);
+    }
+
+    n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) {
+        fprintf(stderr, "vesselbox-init: %s is empty\n", TENANT_PID_FILE);
+        _exit(1);
+    }
+    buf[n] = '\0';
+
+    if (sscanf(buf, "%d", &enter_pid) != 1) {
+        fprintf(stderr, "vesselbox-init: cannot parse %s\n", TENANT_PID_FILE);
+        _exit(1);
+    }
+
+    snprintf(src, sizeof(src), "/proc/%d/ns/mnt", enter_pid);
+
+    mount_fd = open(src, O_RDONLY | O_CLOEXEC);
+    if (mount_fd == -1) {
+        fprintf(stderr, "vesselbox-init: open %s: %s\n", src, strerror(errno));
+        _exit(1);
+    }
+
+    snprintf(src, sizeof(src), "/proc/%d/ns/pid", enter_pid);
+    pid_fd = open(src, O_RDONLY | O_CLOEXEC);
+    if (pid_fd == -1) {
+        fprintf(stderr, "vesselbox-init: open %s: %s\n", src, strerror(errno));
+        _exit(1);
+    }
+
+    /* setns needs CAP_SYS_ADMIN */
+    if (setns(mount_fd, CLONE_NEWNS) == -1)
+        die("setns mount namespace");
+
+    close(mount_fd);
+
+    chroot_into(root);
+
+    if (setns(pid_fd, CLONE_NEWPID) == -1)
+        die("setns pid namespace");
+
+    close(pid_fd);
+
+    /* setns(CLONE_NEWPID) applies to children only */
+    child = fork();
+    if (child == -1)
+        die("fork");
+
+    if (child == 0) {
+        go_into_it(cmd);
+    }
+
+    if (waitpid(child, &status, 0) == -1)
+        die("waitpid");
+
+    if (WIFEXITED(status))
+        _exit(WEXITSTATUS(status));
+
+    if (WIFSIGNALED(status))
+        _exit(128 + WTERMSIG(status));
+
+    _exit(1);
+}
+
 static void usage(void)
 {
-    fprintf(stderr, "usage: vesselbox-init pivot|chroot <new-root> -- <command> [args...]\n");
+    fprintf(stderr,
+        "usage: vesselbox-init supervise <new-root> -- <command> [args...]\n"
+        "       vesselbox-init enter <new-root> -- <command> [args...]\n");
     _exit(2);
 }
 
@@ -196,21 +625,13 @@ int main(int argc, char **argv)
     if (argc < 5 || strcmp(argv[3], "--") != 0)
         usage();
 
-    if (strcmp(argv[1], "pivot") == 0)
-        pivot_into(argv[2]);
-    else if (strcmp(argv[1], "chroot") == 0)
-        chroot_into(argv[2]);
-    else
+    if (strcmp(argv[1], "supervise") == 0 ) {
+        supervise_tenant(argv[2], &argv[4]);
+    } else if (strcmp(argv[1], "enter") == 0) {
+        enter_tenant(argv[2], &argv[4]);
+    } else {
         usage();
-
-    // this is --securebits=+noroot
-    if (prctl(PR_SET_SECUREBITS, SECBIT_NOROOT) == -1)
-        die("PR_SET_SECUREBITS");
-
-    setup_capabilities();
-
-    execvp(argv[4], &argv[4]);
-
-    fprintf(stderr, "vesselbox-init: execvp %s: %s\n", argv[4], strerror(errno));
-    return 127;
+    }
+    
+    return 1;
 }

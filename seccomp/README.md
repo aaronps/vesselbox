@@ -9,7 +9,7 @@ extra rules, to allow vesselbox bootstrapping and tightening some security.
 - Source: `https://github.com/moby/profiles/blob/main/seccomp/default.json`
   sha256 `3320527d4568265ac97a077609b1bfd4cfd0d789eeb9239b7e094b1526675406`
 - Derived: `seccomp/vesselbox.json`
-  sha256 `be143a70797e70a46c0cc3257e6d81f1588af6b835188d4dd74a2fc192ce9e13`
+  sha256 `46877949a0de59b02bebe9a20e20a2a66773120992729c00a93e0397d87b116b`
 
 ## Changes from the default profile
 
@@ -18,7 +18,7 @@ extra rules, to allow vesselbox bootstrapping and tightening some security.
    allow a vesselbox to create a user namespace and mount anything inside it.
 2. **Added** `clone` allowed when no security-relevant `CLONE_NEW*` namespace flag is requested.
 3. **Added** `clone3` returning `ENOSYS` so libc falls back to `clone`.
-4. **Added** `mount`, `umount`, `umount2`, `pivot_root` for the vesselbox
+4. **Added** `mount`, `umount`, `umount2` for the vesselbox
    bootstrap. These need `CAP_SYS_ADMIN` which is removed during boot.
 
 ## Regenerating

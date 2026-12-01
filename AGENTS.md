@@ -1,17 +1,18 @@
 # AGENTS.md
 
 vesselbox runs lightweight, VPS-like environments inside containers. A bootstrap
-Alpine container prepares a data volume, chroots or pivot into it via the static
-`vesselbox-init` helper and runs `systemd` there; users connect over SSH and use
-it like a real server.
+Alpine container prepares a data volume, starts the tenant in its own PID and
+mount namespace through the static `vesselbox-init` helper and runs `systemd`
+there; users connect over SSH and use it like a real server.
 
 ## Layout
 
-- `docker/vesselbox/` — the bootstrap image; `vesselbox-init.c` chroots or pivots
-  into the volume, drops capabilities, execs PID 1.
+- `docker/vesselbox/` — the bootstrap image; `vesselbox-init.c` puts the tenant
+  in its own namespaces, chroots into the volume, drops capabilities, execs PID 1.
 - `docker/<env>/` — one Dockerfile per environment to adjust for differences.
-- `scripts/entrypoint.sh` — set up the tenant volume before vesselbox-init;
-  `VESSELBOX_MODE` selects `chroot` (default) or `pivot`.
+- `scripts/entrypoint.sh` — set up the tenant volume before vesselbox-init.
+  `VESSELBOX_SIGNAL` is the signal the supervisor sends to the tenant's PID 1
+  (default `SIGTERM`; e.g. `SIGRTMIN+3` for systemd).
 - `scripts/init-volume.sh` — fills `/tenant` from any of the supported sources;
   sets the root password.
 - `scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/tenant` through a
@@ -59,8 +60,7 @@ install a package, restart, verify it persisted.
   PID 1, only `setfcap` in the bounding set; never `sys_admin`/`mknod`.
 - The seccomp profile is required on every vesselbox container (blocks user
   namespaces despite the bootstrap `SYS_ADMIN`).
-- Containers run `read_only: true` with `tmpfs: /tmp` (crane needs it) and
-  `stop_signal: SIGRTMIN+3` (systemd's halt signal).
+- Containers run `read_only: true` with `tmpfs: /tmp`.
 - `SECBIT_NOROOT` stays unlocked — locking breaks every systemd unit
   (213/SECUREBITS).
 - `setfcap` and `audit_write` are needed by package post-installs and Debian 13
@@ -69,8 +69,12 @@ install a package, restart, verify it persisted.
 ## Vesselbox notes
 
 - Fresh environments have no package lists; run `apt-get update` / `dnf makecache` first.
-- docker / docker compose `exec` lands in the bootstrap in the default `chroot`
-  mode: use `vesselbox-tenant` to enter the environment. In `pivot` mode
-  exec lands inside the environment and the bootstrap disappears after boot.
+- docker / docker compose `exec` always lands in the bootstrap, use
+  `vesselbox-tenant` to enter the environment and you can enter in one line:
+  `docker compose exec dev vesselbox-tenant`.
+- The bootstrap stays container PID 1 and the tenant lives in its own PID +
+  mount namespace. The supervisor catches docker exit signals and sends
+  `VESSELBOX_SIGNAL` to the tenant's PID 1. Systemd tenants set `VESSELBOX_SIGNAL=SIGRTMIN+3`
+  environment variable.
 - When reinitializing volumes set the VESSELBOX_PASSWORD environment variable, without it the operation will ask interactively for it and fail.
  

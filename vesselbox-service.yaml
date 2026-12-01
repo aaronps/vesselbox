@@ -3,18 +3,13 @@ services:
     image: vesselbox/vesselbox
     
     read_only: true
-    
-    # with tty we can see boot logs and other info on the container logs.
-    tty: true
 
-    # `crane` might use /tmp
+    # we need /tmp
     tmpfs:
       - /tmp
 
     security_opt:
       - seccomp=./seccomp/vesselbox.json
-
-    stop_signal: SIGRTMIN+3
 
     cap_add:
       - SYS_ADMIN

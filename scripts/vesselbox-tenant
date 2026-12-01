@@ -19,11 +19,15 @@
 set -eu
 
 VOLUME_DIR=/tenant
-
-for _v in ${!VESSELBOX_@}; do unset "$_v"; done
+TENANT_PID_FILE=/tmp/tenant.pid
 
 if [ "$#" -eq 0 ]; then
     set -- bash
 fi
 
-exec /usr/local/sbin/vesselbox-init chroot "$VOLUME_DIR" -- "$@"
+if [ -r "$TENANT_PID_FILE" ]; then
+    exec /usr/local/sbin/vesselbox-init enter "$VOLUME_DIR" -- "$@"
+fi
+
+echo "vesselbox-tenant: the tenant is not running" >&2
+exit 1
