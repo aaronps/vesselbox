@@ -50,10 +50,9 @@ ConditionPathExists=!/etc/ssh/ssh_host_rsa_key
 EOF
 
 # needed for running vesselboxes attached to stdin
-COPY <<EOF /etc/systemd/system/console-getty.service.d/vesselbox-term.conf
-[Service]
-ExecStartPre=/bin/sh -c 'stty size < /dev/console 2>/dev/null | grep -qE "^[1-9]" && echo TERM=xterm > /run/console-getty-term.env || true'
-EnvironmentFile=-/run/console-getty-term.env
+COPY <<EOF /etc/systemd/system/console-getty.service.d/vesselbox-console.conf
+[Unit]
+ConditionPathExists=!/run/vesselbox-console
 EOF
 
 RUN systemctl set-default multi-user.target \

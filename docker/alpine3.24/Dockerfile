@@ -54,9 +54,9 @@ RUN sed -i 's,^tty,#tty,' /etc/inittab \
 # when usable.
 COPY <<'EOF' /usr/sbin/init
 #!/bin/sh
-# vesselbox: enable the console getty only when the container has a console.
+# vesselbox: enable the console getty only when the container has a real console.
 
-if [ -c /dev/console ]; then
+if [ ! -e /run/vesselbox-console ]; then
     sed -i 's,^#console::respawn:,console::respawn:,' /etc/inittab
 else
     sed -i 's,^console::respawn:,#console::respawn:,' /etc/inittab
