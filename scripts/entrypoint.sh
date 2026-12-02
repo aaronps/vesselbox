@@ -140,11 +140,12 @@ prepare_volume
 # we will see.
 # export container=docker
 
-# create the vesselbox-console if needed
+# vesselbox-console runs always and will create a fake console or guard the real one
 if [ ! -e /dev/console ]; then
     export TERM=dumb
     touch "$VOLUME_DIR/run/vesselbox-console"
-    /usr/local/sbin/vesselbox-console "$VOLUME_DIR/dev/console" || true
 fi
+
+/usr/local/sbin/vesselbox-console "$VOLUME_DIR/dev/console" || true
 
 exec /usr/local/sbin/vesselbox-init supervise "$VOLUME_DIR" -- "$@"
