@@ -41,10 +41,10 @@ while [ $# -ge 1 ]; do case $1 in
         VOLUME_DIR="$2"
         shift 2
         ;;
-        
+
     --nopass)
         NOPASS=1
-        shitft
+        shift
         ;;
 
     --insecure)
