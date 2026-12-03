@@ -166,7 +166,6 @@ example, connect to port 2222.
 ## TODO
 
 - [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
-- [ ] make /dev in tenant ro
 - [ ] now not using pivot_root, seccomp needs review
 - [ ] remove the allow root login from init-volume, is a remnant of an old version
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
