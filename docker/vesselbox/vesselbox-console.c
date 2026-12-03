@@ -38,12 +38,10 @@
 #define CONSOLE_ROWS 24
 
 /* cat master > slave */
-static void du_hast_do_cat(int master, int slave)
+static void du_hast_do_cat(int src_fd, int dst_fd)
 {
     char buf[4096];
     ssize_t n;
-
-    (void)slave;
 
     signal(SIGPIPE, SIG_IGN);
 
@@ -51,17 +49,17 @@ static void du_hast_do_cat(int master, int slave)
     if (setsid() == -1)
         _exit(1);
 
-    if (master != STDIN_FILENO)
+    if (src_fd != STDIN_FILENO)
         close(STDIN_FILENO);
 
     for (;;) {
-        n = read(master, buf, sizeof(buf));
+        n = read(src_fd, buf, sizeof(buf));
 
         /* 0 or EIO: the tenant closed its console */
         if (n <= 0)
             break;
 
-        if (write(STDOUT_FILENO, buf, n) != n)
+        if (write(dst_fd, buf, n) != n)
             break;
     }
 
@@ -168,20 +166,8 @@ static void console_guardian(int console_fd, int notify_fd)
     }
 }
 
-static int handle_real_console(const char *console_path)
+static int handle_real_console(int console_fd)
 {
-    int console_fd = open(console_path, O_RDWR | O_NOCTTY | O_CLOEXEC | O_NONBLOCK);
-    if (console_fd == -1) {
-        perror("vesselbox-console: open console");
-        return 1;
-    }
-
-    /* exists but is no tty: nothing to listen to, nothing to fake */
-    if (!isatty(console_fd)) {
-        close(console_fd);
-        return 0;
-    }
-
     int notify_pipe[2];
     if (pipe2(notify_pipe, O_CLOEXEC) == -1) {
         perror("vesselbox-console: pipe2");
@@ -219,71 +205,66 @@ static int handle_real_console(const char *console_path)
 
 int main(int argc, char **argv)
 {
-    struct winsize ws = { .ws_row = CONSOLE_ROWS, .ws_col = CONSOLE_COLS };
-    char *slave;
-    int master, slavefd, fd;
-    pid_t pid;
-
     if (argc != 2) {
         fprintf(stderr, "usage: vesselbox-console <console-path>\n");
         return 2;
     }
 
-    /* console path already exists: a real console (tty mode) */
-    if (access(argv[1], F_OK) == 0)
-        return handle_real_console(argv[1]);
+    int console_fd = open(argv[1], O_RDONLY | O_NOCTTY | O_CLOEXEC | O_NONBLOCK);
+    if (console_fd == -1) {
+        perror("console not found");
+        return 1;
+    }
 
-    master = posix_openpt(O_RDWR | O_NOCTTY);
-    if (master == -1) {
+    if (isatty(console_fd)) {
+        return handle_real_console(console_fd);
+    }
+
+    close(console_fd);
+
+    int master_ptfd = posix_openpt(O_RDWR | O_NOCTTY);
+    if (master_ptfd == -1) {
         perror("vesselbox-console: posix_openpt");
         return 1;
     }
 
-    if (grantpt(master) == -1 || unlockpt(master) == -1) {
+    if (grantpt(master_ptfd) == -1 || unlockpt(master_ptfd) == -1) {
         perror("vesselbox-console: grantpt/unlockpt");
         return 1;
     }
 
-    slave = ptsname(master);
-    if (!slave) {
+    char *slave_ptfd_name = ptsname(master_ptfd);
+    if (!slave_ptfd_name) {
         perror("vesselbox-console: ptsname");
         return 1;
     }
 
-    slavefd = open(slave, O_RDWR | O_NOCTTY);
-    if (slavefd == -1) {
+    int slave_ptfd = open(slave_ptfd_name, O_RDWR | O_NOCTTY);
+    if (slave_ptfd == -1) {
         perror("vesselbox-console: open pty");
         return 1;
     }
 
-    if (ioctl(slavefd, TIOCSWINSZ, &ws) == -1)
+    struct winsize ws = { .ws_row = CONSOLE_ROWS, .ws_col = CONSOLE_COLS };
+    if (ioctl(slave_ptfd, TIOCSWINSZ, &ws) == -1)
         perror("vesselbox-console: TIOCSWINSZ");
 
-    /* a plain file is enough as mount target, the bind mount hides it */
-    fd = open(argv[1], O_CREAT | O_WRONLY, 0600);
-    if (fd == -1) {
-        perror("vesselbox-console: create console");
-        return 1;
-    }
-
-    close(fd);
-
-    if (mount(slave, argv[1], NULL, MS_BIND, NULL) == -1) {
+    if (mount(slave_ptfd_name, argv[1], NULL, MS_BIND, NULL) == -1) {
         perror("vesselbox-console: mount");
         return 1;
     }
 
-    pid = fork();
+    pid_t pid = fork();
     if (pid == -1) {
         perror("vesselbox-console: fork");
         return 1;
     }
 
     if (pid == 0)
-        du_hast_do_cat(master, slavefd);
+        du_hast_do_cat(master_ptfd, STDOUT_FILENO);
 
-    close(master);
-    close(slavefd);
+    close(master_ptfd);
+    close(slave_ptfd);
 
     return 0;
 }

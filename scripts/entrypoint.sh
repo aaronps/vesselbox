@@ -143,7 +143,7 @@ prepare_volume
 # vesselbox-console runs always and will create a fake console or guard the real one
 if [ ! -e /dev/console ]; then
     export TERM=dumb
-    touch "$VOLUME_DIR/run/vesselbox-console"
+    touch "$VOLUME_DIR/run/vesselbox-console" /dev/console
 fi
 
 /usr/local/sbin/vesselbox-console "$VOLUME_DIR/dev/console" || true
