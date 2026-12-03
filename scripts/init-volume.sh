@@ -17,6 +17,7 @@ set -e
 
 VOLUME_DIR=/tenant
 REINIT_OP=
+NOPASS=
 
 while [ $# -ge 1 ]; do case $1 in
 
@@ -39,6 +40,11 @@ while [ $# -ge 1 ]; do case $1 in
         [ $# -lt 2 ] && { echo "--volume requires argument"; exit 1; }
         VOLUME_DIR="$2"
         shift 2
+        ;;
+        
+    --nopass)
+        NOPASS=1
+        shitft
         ;;
 
     --insecure)
@@ -221,5 +227,8 @@ esac
 
 echo "Extracting data... Done"
 
-config_ssh
-setup_root_password
+[[ -z $NOPASS ]] && {
+    config_ssh
+    setup_root_password
+}
+
