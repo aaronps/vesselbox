@@ -1,13 +1,12 @@
 # vesselbox
 
-Lightweight, containerized VPS-like environments.
+Persistent Linux servers in containers.
 
-Run a distro root filesystem inside a container, connect over SSH and use it
-like a remote server: systemd runs and packages installed with `apt` or `dnf`
-persist across restarts.
+Run a full Linux distro inside a container, connect over SSH, and use it like a
+remote VPS: systemd boots and installed packages persist across restarts.
 
-Typical uses: give each user a separate environment on a single Docker host or
-on Kubernetes clusters.
+> [!NOTE]
+> vesselbox is in pre-release development. You are welcome to test it and share feedback.
 
 ## Build
 
@@ -20,7 +19,7 @@ on Kubernetes clusters.
 > **NOTE**: Using the docker output might require a custom builder in older docker
 > versions, for example creating it with `docker buildx create --name custom --driver=docker-container`
 > and using it by adding the argument `--builder=custom` where `custom` is the
-> name you decide. 
+> name you decide.
 
 Example for Ubuntu 24.04, saved to `dist/ubuntu24.04.docker.tar`:
 
@@ -167,6 +166,7 @@ example, connect to port 2222.
 ## TODO
 
 - [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
+- [ ] make /dev in tenant ro
 - [ ] now not using pivot_root, seccomp needs review
 - [ ] remove the allow root login from init-volume, is a remnant of an old version
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
