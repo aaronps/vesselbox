@@ -367,9 +367,9 @@ static void supervise_child(const char *root, char **cmd)
     if (setpgid(0, 0) == -1)
         die("setpgid");
 
-    /* we want slave because we want the admin to be able to mount things for the tenant */
-    if (mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL) == -1)
-        die("mount / slave");
+    /* TODO: decide to be a slave or not to be, this is the question */
+    // if (mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL) == -1)
+    //     die("mount / slave");
 
     /* mount a new procfs for the tenant */
     snprintf(path, sizeof(path), "%s/proc", root);

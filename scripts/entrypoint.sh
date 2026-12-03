@@ -95,15 +95,38 @@ setup_sysfs() {
     mount -o remount,ro "$VOLUME_DIR/sys"
 }
 
+# custom /dev for the tenant
+setup_dev() {
+    target_dev="$1/dev"
+
+    mkdir -p "$target_dev"
+    mount -t tmpfs -o nosuid,noexec,mode=755,size=65536k tmpfs "$target_dev"
+
+    cp -a -x /dev/. "$target_dev/"
+    
+    # special case: console
+    [ -e /dev/console ] && {
+        rm -f "$target_dev/console"
+        touch "$target_dev/console"
+        mount --bind /dev/console "$target_dev/console"
+    }
+
+    mkdir -p "$target_dev/pts" "$target_dev/shm" "$target_dev/mqueue"
+    # devpts created later by vesselbox-init
+    # mount -t devpts -o nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=666 devpts "$target_dev/pts"
+    mount -t tmpfs -o nosuid,nodev,noexec,relatime,size=65536k shm "$target_dev/shm"
+    mount -t mqueue -o nosuid,nodev,noexec,relatime mqueue "$target_dev/mqueue"
+}
+
 prepare_volume() {
+    # we want the admin to be able to mount things for the tenant at any point
+    mount --make-shared $VOLUME_DIR
+
     cp /etc/hostname $VOLUME_DIR/etc/hostname
     
     merge_resolv
 
     merge_hosts
-
-    # "shared" may be needed when/if using DinD as a sibling container.
-    # mount --make-shared $VOLUME_DIR
 
     # They said to mount tmpfs on /tmp, but it works without it.
     # May make this configurable in the future.
@@ -112,22 +135,25 @@ prepare_volume() {
     # ensure mount directories exists
     mkdir -p $VOLUME_DIR/{tmp,run,proc,sys,dev}
 
-    mount -t tmpfs tmpfs $VOLUME_DIR/run
+    # setup tenant /run
+    mount -t tmpfs -o nosuid,nodev,noexec,mode=755,size=64m tmpfs $VOLUME_DIR/run
     mkdir $VOLUME_DIR/run/lock
-    mount -t tmpfs tmpfs $VOLUME_DIR/run/lock
+    mount -t tmpfs -o nosuid,nodev,noexec,mode=1777,size=5m tmpfs $VOLUME_DIR/run/lock
+    touch $VOLUME_DIR/run/utmp
 
-    # systemd required: rw cgroups
-    mount -o remount,rw /sys/fs/cgroup
-
+    # NOTE: proc is setup in vesselbox-init.c
     # setup_proc
-    mount --rbind /proc $VOLUME_DIR/proc
+    # mount --rbind /proc $VOLUME_DIR/proc
+
     # setup_sysfs
+    # systemd requires: rw cgroups
+    mount -o remount,rw /sys/fs/cgroup
     mount --rbind /sys $VOLUME_DIR/sys
-    
-    mount --rbind /dev $VOLUME_DIR/dev
+
+    setup_dev $VOLUME_DIR
     
     # Without utmp you won't see 'who's logged in, touch it for best-effort.
-    touch $VOLUME_DIR/run/utmp || true
+    
 }
 
 pre_checks
@@ -143,7 +169,7 @@ prepare_volume
 # vesselbox-console runs always and will create a fake console or guard the real one
 if [ ! -e /dev/console ]; then
     export TERM=dumb
-    touch "$VOLUME_DIR/run/vesselbox-console" /dev/console
+    touch "$VOLUME_DIR/run/vesselbox-console" $VOLUME_DIR/dev/console
 fi
 
 /usr/local/sbin/vesselbox-console "$VOLUME_DIR/dev/console" || true
