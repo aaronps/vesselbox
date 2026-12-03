@@ -46,9 +46,8 @@ Building environment images supports some customizations, check the Dockerfiles.
 `compose.yaml` has the examples.
 
 `vesselbox-service.yaml` defines the common `vesselbox` service, inherit from it
-or the other two helpers (vesselbox-from-dist which mounts ./dist on /images,
-and vesselbox-from-registry which preconfigures a couple of environment variables)
-for smaller service definitions. Set the `hostname` to the same name as your service:
+or `vesselbox-from-dist` helper (mounts `./dist` on `/images`) for smaller
+service definitions. Set the `hostname` to the same name as your service:
 
 Minimal `compose.yaml`:
 ```yaml
@@ -68,7 +67,8 @@ services:
       service: vesselbox-from-dist
   
     environment:
-      - VESSELBOX_SRC=/images/ubuntu24.04.docker.tar
+      # options for vesselbox-setup
+      - VESSELBOX_SETUP=--image=/images/ubuntu24.04.docker.tar
       # this is for systemd
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
@@ -84,9 +84,14 @@ services:
 
 ```
 
-1. When the environment is new or you want to reinitialize it:
+1. When the environment is new, initialize it:
    ```sh
-   docker compose run --rm --entrypoint init-volume.sh mybox --reinit
+   docker compose run --rm --entrypoint vesselbox-setup mybox init
+   ```
+
+   If is not now, ensure it is stopped then reinitialize it with:
+   ```sh
+   docker compose run --rm --entrypoint vesselbox-setup mybox reinit
    ```
 
 2. Start it as a service:
@@ -167,9 +172,9 @@ example, connect to port 2222.
 
 - [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
 - [ ] now not using pivot_root, seccomp needs review
-- [ ] remove the allow root login from init-volume, is a remnant of an old version
+- [ ] remove the allow root login from vesselbox-setup, is a remnant of an old version
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
-      init-volume and other subcommands.
+      vesselbox-setup and other subcommands.
 - [ ] nvidia gpu
 - [ ] create examples of uses: database services, nginx, redis/valkey, ai agents(~~openclown~~ OpenClaw,~~Messmer~~ Hermes Agent, etc)
 - [ ] Helm chart / raw manifests 

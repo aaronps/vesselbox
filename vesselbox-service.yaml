@@ -45,9 +45,6 @@ services:
   vesselbox-from-dist:
     extends:
       service: vesselbox
-    
-    environment:
-      - VESSELBOX_SRCTYPE=image
 
     volumes:
       - type: bind
@@ -56,11 +53,3 @@ services:
         read_only: true
         bind:
           create_host_path: false
-
-  vesselbox-from-registry:
-    extends:
-      service: vesselbox
-    
-    environment:
-      - VESSELBOX_SRCTYPE=registry
-      - VESSELBOX_CRANE_ARGS=--insecure

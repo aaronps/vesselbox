@@ -13,7 +13,7 @@ there; users connect over SSH and use it like a real server.
 - `scripts/entrypoint.sh` — set up the tenant volume before vesselbox-init.
   `VESSELBOX_SIGNAL` is the signal the supervisor sends to the tenant's PID 1
   (default `SIGTERM`; e.g. `SIGRTMIN+3` for systemd).
-- `scripts/init-volume.sh` — fills `/tenant` from any of the supported sources;
+- `scripts/vesselbox-setup` — fills `/tenant` from any of the supported sources;
   sets the root password.
 - `scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/tenant` through a
   loop device in the bootstrap.
@@ -41,9 +41,9 @@ Environment tarball (same pattern for every `docker/<env>`):
 
 ## Manual test
 
-1. Set `dev`'s `VESSELBOX_SRC` in `compose.yaml` (e.g. `/images/debian13.docker.tar`).
-2. `docker compose run --rm --entrypoint init-volume.sh dev --reinit`
-   (`--overwrite` extracts over existing data instead of wiping).
+1. Set `dev`'s `VESSELBOX_SETUP` in `compose.yaml` (e.g. `--image=/images/debian13.docker.tar`).
+2. `docker compose run --rm --entrypoint vesselbox-setup dev reinit`
+   (`overwrite` extracts over existing data instead of wiping).
 3. start: `docker compose up -d dev`, then `ssh -p 20021 root@localhost`; or use
    `docker compose exec dev bash` to enter the bootstrap and `vesselbox-tenant`
    or `exec vesselbox-tenant` to enter the environment.

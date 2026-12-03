@@ -53,7 +53,7 @@ COPY --from=builder --chmod=500 \
 
 COPY --chmod=500 \
     scripts/entrypoint.sh \
-    scripts/init-volume.sh \
+    scripts/vesselbox-setup \
     scripts/vesselbox-disk.sh \
     scripts/vesselbox-tenant \
     /usr/local/sbin/

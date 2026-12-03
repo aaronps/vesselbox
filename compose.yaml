@@ -45,8 +45,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRCTYPE=image
-      - VESSELBOX_SRC=/images/ubuntu24.04.docker.tar
+      - VESSELBOX_SETUP=--image=/images/ubuntu24.04.docker.tar
       - VESSELBOX_DISK=/disk.img
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
@@ -75,8 +74,8 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ./scripts/init-volume.sh
-        target: /usr/local/sbin/init-volume.sh
+        source: ./scripts/vesselbox-setup
+        target: /usr/local/sbin/vesselbox-setup
         read_only: true
         bind:
           create_host_path: false
@@ -121,7 +120,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/ubuntu22.04.docker.tar
+      - VESSELBOX_SETUP=--image=/images/ubuntu22.04.docker.tar
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -142,7 +141,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/ubuntu24.04.docker.tar
+      - VESSELBOX_SETUP=--image=/images/ubuntu24.04.docker.tar
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -163,7 +162,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/ubuntu26.04.docker.tar
+      - VESSELBOX_SETUP=--image=/images/ubuntu26.04.docker.tar
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -185,7 +184,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/debian13.docker.tar
+      - VESSELBOX_SETUP=--image=/images/debian13.docker.tar
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -207,7 +206,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/debian12.docker.tar
+      - VESSELBOX_SETUP=--image=/images/debian12.docker.tar
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -229,7 +228,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/rockylinux9.docker.tar
+      - VESSELBOX_SETUP=--image=/images/rockylinux9.docker.tar
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -251,7 +250,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/rockylinux10.docker.tar
+      - VESSELBOX_SETUP=--image=/images/rockylinux10.docker.tar
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -273,7 +272,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/almalinux10.docker.tar
+      - VESSELBOX_SETUP=--image=/images/almalinux10.docker.tar
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -295,7 +294,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SRC=/images/alpine3.24.docker.tar
+      - VESSELBOX_SETUP=--image=/images/alpine3.24.docker.tar
 
     ports:
       - 20031:22

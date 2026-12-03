@@ -1,0 +1,229 @@
+#!/bin/bash
+# Copyright 2026 Aaron Perez Sanchez <aaronperezsanchez@hotmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+set -e
+
+VOLUME_DIR=/tenant
+COMMAND=
+
+# VESSELBOX_SETUP holds default options. Only options are accepted there: a
+# command must always be given on the command line, so every setup invocation is
+# explicit about what it is going to do.
+if [ -n "${VESSELBOX_SETUP:-}" ]; then
+    _cli_args=("$@")
+    set -f
+    # shellcheck disable=SC2086
+    set -- $VESSELBOX_SETUP
+    set +f
+    for _arg in "$@"; do
+        case $_arg in
+            -*) ;;
+            *) echo "VESSELBOX_SETUP: only options are allowed, got '$_arg'"; exit 1 ;;
+        esac
+    done
+    set -- "$@" "${_cli_args[@]}"
+    unset _cli_args _arg
+fi
+
+usage() {
+    echo "Usage: $(basename "$0") COMMAND [OPTIONS]"
+    echo ""
+    echo "Fill and prepare a volume with a root filesystem."
+    echo ""
+    echo "Commands:"
+    echo "  init                  Extract into an empty volume"
+    echo "  reinit                Delete existing volume data, then extract"
+    echo "  overwrite             Extract over existing volume data (may cause issues)"
+    echo ""
+    echo "Options:"
+    echo "  --registry=URL        Pull and extract an image from a container registry"
+    echo "  --image=PATH          Extract from a local container image file"
+    echo "  --rootfs=PATH         Extract from a rootfs tarball"
+    echo "  --insecure            Allow insecure registry connections"
+    echo "  --nopass              Do not configure sshd or the root password"
+    echo "  --help                Show this help message"
+    echo ""
+    echo "Environment:"
+    echo "  VESSELBOX_SETUP       Default options, space separated, options only, e.g."
+    echo "                        --nopass --registry=quay.io/aaa/bbb:123"
+    echo "  VESSELBOX_NOPASS      Same as --nopass when set"
+    echo "  VESSELBOX_PASSWORD    Root password, skips the interactive prompt"
+    echo ""
+    echo "Examples:"
+    echo "  $(basename "$0") init --registry=myregistry.com/myimage:latest --nopass"
+    echo "  $(basename "$0") reinit --rootfs=/path/to/rootfs.tar.gz"
+    echo "  $(basename "$0") overwrite --image=/path/to/image.tar"
+}
+
+while [ $# -ge 1 ]; do case $1 in
+
+    --registry=*)
+        VESSELBOX_SRCTYPE=registry
+        VESSELBOX_SRC="${1#*=}"
+        shift
+        ;;
+
+    --image=*)
+        VESSELBOX_SRCTYPE=image
+        VESSELBOX_SRC="${1#*=}"
+        shift
+        ;;
+
+    --rootfs=*)
+        VESSELBOX_SRCTYPE=rootfs
+        VESSELBOX_SRC="${1#*=}"
+        shift
+        ;;
+
+    --insecure)
+        VESSELBOX_CRANE_ARGS=--insecure
+        shift
+        ;;
+
+    --nopass)
+        VESSELBOX_NOPASS=1
+        shift
+        ;;
+
+    --help)
+        usage
+        exit 0
+        ;;
+
+    -*)
+        echo "Unknown option: $1 (options use --name=value)"
+        exit 1
+        ;;
+
+    init|reinit|overwrite)
+        test -z "$COMMAND" || { echo "ERROR: Command already set, was $COMMAND now $1"; exit 1; }
+        COMMAND=$1
+        shift
+        ;;
+
+    *)
+        echo "Unknown command: $1"
+        echo "Expected: init, reinit or overwrite"
+        exit 1
+        ;;
+
+esac done
+
+test -n "$COMMAND" || { echo "Missing command: init, reinit or overwrite"; exit 1; }
+
+# initial tests to ensure config and arguments are ok
+pre_checks() {
+    test -e "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR does not exists"; exit 1; }
+    test -d "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR is not a directory"; exit 1; }
+
+    test -n "${VESSELBOX_SRC:-}" || { echo "Source not set: use --registry=URL, --image=PATH or --rootfs=PATH"; exit 1; }
+    case "${VESSELBOX_SRCTYPE:-}" in
+        registry|image|rootfs)
+            ;;
+        *)
+            echo "Source type not set or invalid: registry, image or rootfs"
+            exit 1
+            ;;
+    esac
+}
+
+config_ssh() {
+    echo "Configuring ssh to allow root login"
+    mkdir -p "$VOLUME_DIR/etc/ssh/sshd_config.d"
+    echo "PermitRootLogin yes" > "$VOLUME_DIR/etc/ssh/sshd_config.d/vesselbox.conf"
+}
+
+setup_root_password() {
+    if [ -n "${VESSELBOX_PASSWORD:-}" ]; then
+        echo "Setting root password from environment variable"
+        echo "root:$VESSELBOX_PASSWORD" | chpasswd -R "$VOLUME_DIR" || { echo "Root password update failed"; exit 1; }
+        return
+    fi
+
+    echo "Setting root password"
+
+    while true; do
+        PASS1=""
+        PASS2=""
+
+        while [ -z "$PASS1" ]; do
+            read -s -p "Enter root password: " PASS1
+            echo ""
+            test -n "$PASS1" || echo "Password cannot be empty"
+        done
+
+        while [ -z "$PASS2" ]; do
+            read -s -p "Verify root password: " PASS2
+            echo ""
+            test -n "$PASS2" || echo "Password cannot be empty"
+        done
+
+        [ "$PASS1" = "$PASS2" ] && break
+        echo "Passwords do not match, try again"
+    done
+
+    echo "root:$PASS1" | chpasswd -R "$VOLUME_DIR" || { echo "Root password update failed"; exit 1; }
+}
+
+pre_checks
+
+/usr/local/sbin/vesselbox-disk.sh
+
+VOLUME_HAS_DATA=$(find "$VOLUME_DIR" -mindepth 1 -maxdepth 1)
+
+# if only contains lost+found, delete it and be done with it
+if [ "$VOLUME_HAS_DATA" = "$VOLUME_DIR/lost+found" ]; then
+    rm -rf "$VOLUME_DIR/lost+found"
+    VOLUME_HAS_DATA=
+fi
+
+[[ "$VOLUME_HAS_DATA" ]] && case "$COMMAND" in
+    init)
+        echo "Volume at $VOLUME_DIR has data, use 'reinit' command to delete data or 'overwrite' to just extract over it."
+        exit 1
+        ;;
+
+    reinit)
+        echo "Deleting old volume data..."
+        find "$VOLUME_DIR" -mindepth 1 -maxdepth 1 -print -exec rm -rf {} \;
+        echo "Deleting old volume data... Done."
+        ;;
+
+    overwrite)
+        echo "WARNING: Base image will be extracted over old data, bad things may happen later."
+        ;;
+esac
+
+echo "Extracting data..."
+
+case $VESSELBOX_SRCTYPE in
+    registry)
+        # shellcheck disable=SC2086
+        crane export ${VESSELBOX_CRANE_ARGS:-} "$VESSELBOX_SRC" - | tar -xC "$VOLUME_DIR"
+        ;;
+    image)
+        crane export - - < "$VESSELBOX_SRC" | tar -xC "$VOLUME_DIR"
+        ;;
+    rootfs)
+        tar -xC "$VOLUME_DIR" -f "$VESSELBOX_SRC"
+        ;;
+esac
+
+echo "Extracting data... Done"
+
+if [ -z "${VESSELBOX_NOPASS:-}" ]; then
+    config_ssh
+    setup_root_password
+fi

@@ -85,7 +85,7 @@ test -f "$SECCOMP" || { echo "Seccomp profile not found: $SECCOMP"; exit 1; }
 
 # --- volume: initialize or reuse ---
 
-INIT_ARGS=(--image=/image.docker.tar)
+INIT_ARGS=(init --image=/image.docker.tar)
 RUN_INIT=1
 
 if docker volume inspect "$NAME" > /dev/null 2>&1; then
@@ -93,7 +93,7 @@ if docker volume inspect "$NAME" > /dev/null 2>&1; then
     case "$ANSWER" in
         yes|y|Yes|YES|Y)
             echo "Reinitializing the existing volume"
-            INIT_ARGS+=(--reinit)
+            INIT_ARGS[0]=reinit
             ;;
         *)
             echo "Reusing the existing volume with its data"
@@ -118,7 +118,7 @@ if [ -n "$RUN_INIT" ]; then
         --tmpfs /tmp \
         -v "$NAME:/tenant" \
         -v "$IMAGE:/image.docker.tar:ro" \
-        --entrypoint init-volume.sh \
+        --entrypoint vesselbox-setup \
         vesselbox/vesselbox \
         "${INIT_ARGS[@]}"
 fi
