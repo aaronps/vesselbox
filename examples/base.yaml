@@ -1,0 +1,18 @@
+services:
+  vesselbox:
+    extends:
+      file: ../vesselbox-service.yaml
+      service: vesselbox
+
+    # the examples runs two levels, compose command must run within their folders.
+    security_opt: !override
+      - seccomp=../../seccomp/vesselbox.json
+
+  vesselbox-example:
+    extends:
+      file: ../vesselbox-service.yaml
+      service: vesselbox-from-dist
+
+    # the examples runs two levels, compose command must run within their folders.
+    security_opt: !override
+      - seccomp=../../seccomp/vesselbox.json

@@ -1,0 +1,26 @@
+volumes:
+  nginx:
+
+services:
+  nginx:
+    hostname: nginx
+    extends:
+      file: ../base.yaml
+      service: vesselbox
+
+    network_mode: bridge
+
+    environment:
+      # options for vesselbox-setup, the command goes on the command line
+      - VESSELBOX_SETUP=--nopass --registry=${REGISTRY-docker.io}/library/nginx:alpine
+
+    # use ONLY command here: write the image entrypoint + cmd
+    command: /docker-entrypoint.sh nginx -g "daemon off;"
+
+    ports:
+      - 20080:80
+
+    volumes:
+      - type: volume
+        source: nginx
+        target: /tenant
