@@ -5,6 +5,7 @@ networks:
         - subnet: 10.0.0.0/24
 
 volumes:
+  dev:
   registry:
   debian12:
   debian13:
@@ -19,10 +20,10 @@ volumes:
 services:
 
   registry:
-    image: ghcr.io/project-zot/zot:v2.1.15
+    image: ghcr.io/project-zot/zot:v2.1.23
 
     profiles:
-      - disabled
+      - registry
 
     volumes:
       - type: volume
@@ -45,28 +46,16 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/ubuntu24.04.docker.tar
-      - VESSELBOX_DISK=/disk.img
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:24.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
-
-    # the following 2 rules are needed to be able to use loop devices
-    # the "m" may be needed for cgroup v1 systems.
-    # these rules doesn't affect the tenant, as he won't get mknod powers, nor
-    # pre-existing nodes, the real admin can enter the environment and create 
-    # nodes if he wants.
-    device_cgroup_rules:
-      - "c 10:237 rwm"   # loop-control
-      - "b 7:* rwm"      # all loop block devices
 
     ports:
       - 20021:22
 
     volumes:
-      - type: bind
-        source: ./dist/dev.img
-        target: /disk.img
-        bind:
-          create_host_path: false
+      - type: volume
+        source: dev
+        target: /tenant
       - type: bind
         source: ./scripts/entrypoint.sh
         target: /usr/local/sbin/entrypoint.sh
@@ -91,12 +80,6 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - type: bind
-        source: ./dist
-        target: /images
-        read_only: true
-        bind:
-          create_host_path: false
 
     # deploy:
     #   resources:
@@ -114,13 +97,13 @@ services:
     hostname: ubuntu2204
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/ubuntu22.04.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:22.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -135,13 +118,13 @@ services:
     hostname: ubuntu2404
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/ubuntu24.04.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:24.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -156,13 +139,13 @@ services:
     hostname: ubuntu2604
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/ubuntu26.04.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:26.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -178,13 +161,13 @@ services:
 
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/debian13.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/debian:13 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -200,13 +183,13 @@ services:
 
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/debian12.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/debian:12 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -222,13 +205,13 @@ services:
 
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/rockylinux9.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/rockylinux:9 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -244,13 +227,13 @@ services:
 
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/rockylinux10.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/rockylinux:10 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -266,13 +249,13 @@ services:
 
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/almalinux10.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/almalinux:10 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -288,13 +271,13 @@ services:
 
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--image=/images/alpine3.24.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/alpine:3.24 --insecure
 
     ports:
       - 20031:22

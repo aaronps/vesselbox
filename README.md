@@ -31,8 +31,9 @@ Example for Ubuntu 24.04, saved to `dist/ubuntu24.04.docker.tar`:
 
 Other buildx output examples:
 
-- push to a container registry as an image:
-  `--output type=registry,registry.insecure=true,name=host.docker.internal:5000/vesselbox/ubuntu:24.04,compression=gzip`
+- push to a container registry as an image, depends if you use a custom builder or the default:
+  - default builder: `--output type=registry,name=localhost:5000/vesselbox/ubuntu:24.04,compression=gzip`
+  - custom builder: `--output type=registry,registry.insecure=true,name=host.docker.internal:5000/vesselbox/ubuntu:24.04,compression=gzip`
 
 - to a rootfs file:
   `--output type=tar,dest=dist/ubuntu24.04.rootfs.tar`
@@ -64,11 +65,11 @@ services:
 
     extends:
       file: vesselbox-service.yaml
-      service: vesselbox-from-dist
+      service: vesselbox
   
     environment:
       # options for vesselbox-setup
-      - VESSELBOX_SETUP=--image=/images/ubuntu24.04.docker.tar
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:26.04 --insecure
       # this is for systemd
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
@@ -170,6 +171,9 @@ example, connect to port 2222.
 
 ## TODO
 
+- [ ] maybe is time to move the Dockerfiles shared files somewhere shared, like "drop-ins".
+- [ ] vesselbox-setup: read the image's OCI config (env, workdir, user, entrypoint+cmd, VOLUME dirs), store it as the volume's default command; maybe a script setting env vars, mkdir volumes and running entrypoint+cmd on workdir.
+- [ ] when entering the admin environment, the prompt should have some kind of information detailing this, sometimes the prompt of the admin and the tenant is undistinguisable, just a little bit of QOL.
 - [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
 - [ ] now not using pivot_root, seccomp needs review
 - [ ] remove the allow root login from vesselbox-setup, is a remnant of an old version
