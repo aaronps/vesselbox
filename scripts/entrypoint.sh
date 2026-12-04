@@ -137,11 +137,9 @@ setup_sys_fake() {
     echo "$cpu_range" > "$VOLUME_DIR/sys/devices/system/cpu/online"
     : > "$VOLUME_DIR/sys/devices/system/cpu/offline"
 
-    # informational only, but cheap and lscpu reads it
     cp /sys/kernel/cpu_byteorder "$VOLUME_DIR/sys/kernel/cpu_byteorder"
 
-    # network interfaces are namespaced and safe to expose. Copy instead of
-    # bind mounting so the tenant gets a small, plain tree with fewer mounts.
+    # network interfaces are namespaced and supposedly safe to expose.
     for iface in /sys/class/net/*; do
         name="${iface##*/}"
         [ -d "/sys/devices/virtual/net/$name" ] || continue
