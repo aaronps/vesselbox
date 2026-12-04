@@ -15,6 +15,8 @@
 
 set -e
 
+VESSELBOX_SYS_MODE="${VESSELBOX_SYS_MODE:-default}"
+
 VOLUME_DIR=/tenant
 if [ "$#" -eq 0 ]; then
     set -- /usr/sbin/init
@@ -64,16 +66,7 @@ EOF
 }
 
 # work in progress
-setup_proc() {
-    mount --bind /dev/null /proc/partitions
-    mount --bind /dev/null /proc/diskstats
-    mount --bind /dev/null /proc/swaps
-
-    mount --rbind /proc $VOLUME_DIR/proc
-}
-
-# work in progress
-setup_sysfs() {
+setup_sys_overlay() {
     local sys_overlay=/tmp/.vesselbox-sys
 
     mkdir -p "$sys_overlay/upper" "$sys_overlay/work"
@@ -93,6 +86,70 @@ setup_sysfs() {
     mount -o remount,rw /sys/fs/cgroup
     mount --rbind /sys/fs/cgroup "$VOLUME_DIR/sys/fs/cgroup"
     mount -o remount,ro "$VOLUME_DIR/sys"
+}
+
+# Copy readable attribute files of a sysfs tree, skipping symlinks and unreadable.
+copy_sysfs_tree() {
+    local src="$1" dst="$2" file rel
+
+    find "$src" -type f | while read -r file; do
+        rel="${file#$src/}"
+        mkdir -p "$dst/$(dirname "$rel")"
+        cat "$file" > "$dst/$rel" 2>/dev/null || rm -f "$dst/$rel"
+    done
+}
+
+findout_cpu_range() {
+    local cpus quota period
+
+    cpus=$(nproc)
+    read -r quota period < /sys/fs/cgroup/cpu.max 2>/dev/null || true
+    if [ -n "$quota" ] && [ "$quota" != "max" ]; then
+        quota=$(( (quota + period - 1) / period ))
+        [ "$quota" -lt "$cpus" ] && cpus=$quota
+    fi
+
+    if [ "$cpus" -ge 2 ]; then
+        echo "0-$((cpus - 1))"
+    else
+        echo 0
+    fi
+}
+
+setup_sys_fake() {
+    mount -o remount,rw /sys/fs/cgroup
+
+    mount -t tmpfs tmpfs "$VOLUME_DIR/sys"
+
+    mkdir -p "$VOLUME_DIR/sys/fs/cgroup" \
+             "$VOLUME_DIR/sys/dev/block" \
+             "$VOLUME_DIR/sys/devices/system/cpu" \
+             "$VOLUME_DIR/sys/devices/virtual/net" \
+             "$VOLUME_DIR/sys/class/net" \
+             "$VOLUME_DIR/sys/kernel"
+
+    mount --bind /sys/fs/cgroup "$VOLUME_DIR/sys/fs/cgroup"
+
+    local cpu_range="$(findout_cpu_range)"
+
+    echo "$cpu_range" > "$VOLUME_DIR/sys/devices/system/cpu/possible"
+    echo "$cpu_range" > "$VOLUME_DIR/sys/devices/system/cpu/present"
+    echo "$cpu_range" > "$VOLUME_DIR/sys/devices/system/cpu/online"
+    : > "$VOLUME_DIR/sys/devices/system/cpu/offline"
+
+    # informational only, but cheap and lscpu reads it
+    cp /sys/kernel/cpu_byteorder "$VOLUME_DIR/sys/kernel/cpu_byteorder"
+
+    # network interfaces are namespaced and safe to expose. Copy instead of
+    # bind mounting so the tenant gets a small, plain tree with fewer mounts.
+    for iface in /sys/class/net/*; do
+        name="${iface##*/}"
+        [ -d "/sys/devices/virtual/net/$name" ] || continue
+        ln -s "../../devices/virtual/net/$name" \
+              "$VOLUME_DIR/sys/class/net/$name"
+        copy_sysfs_tree "/sys/devices/virtual/net/$name" \
+                        "$VOLUME_DIR/sys/devices/virtual/net/$name"
+    done
 }
 
 # custom /dev for the tenant
@@ -139,21 +196,36 @@ prepare_volume() {
     mount -t tmpfs -o nosuid,nodev,noexec,mode=755,size=64m tmpfs $VOLUME_DIR/run
     mkdir $VOLUME_DIR/run/lock
     mount -t tmpfs -o nosuid,nodev,noexec,mode=1777,size=5m tmpfs $VOLUME_DIR/run/lock
+    
+    # Without utmp you won't see 'who's logged in, touch it for best-effort.
     touch $VOLUME_DIR/run/utmp
 
     # NOTE: proc is setup in vesselbox-init.c
     # setup_proc
     # mount --rbind /proc $VOLUME_DIR/proc
 
-    # setup_sysfs
-    # systemd requires: rw cgroups
-    mount -o remount,rw /sys/fs/cgroup
-    mount --rbind /sys $VOLUME_DIR/sys
+    case "${VESSELBOX_SYS_MODE}" in
+        default|fake)
+            setup_sys_fake
+            ;;
+
+        rbind)
+            mount -o remount,rw /sys/fs/cgroup
+            mount --rbind /sys $VOLUME_DIR/sys
+            ;;
+
+        overlay)
+            setup_sys_overlay
+            ;;
+
+        *)
+            echo "Unknown SYS mode"
+            exit 1
+            ;;
+    esac
 
     setup_dev $VOLUME_DIR
-    
-    # Without utmp you won't see 'who's logged in, touch it for best-effort.
-    
+
 }
 
 pre_checks
