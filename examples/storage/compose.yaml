@@ -1,0 +1,28 @@
+services:
+  loopdevice:
+    hostname: loopdevice
+    extends:
+      file: ../base.yaml
+      service: vesselbox
+    
+    profiles: [manual]
+
+    network_mode: bridge
+
+    environment:
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/vesselbox/ubuntu:26.04
+      - VESSELBOX_SIGNAL=SIGRTMIN+3
+      - VESSELBOX_DISK=/disk.img
+    
+    # bind the file to the VESSELBOX_DISK path
+    volumes:
+      - type: bind
+        source: ./loopdevice.img
+        target: /disk.img
+        bind:
+          create_host_path: false
+
+    # the following 2 rules are needed to be able to use loop devices
+    device_cgroup_rules:
+      - "c 10:237 rwm"   # loop-control
+      - "b 7:* rwm"      # all loop block devices
