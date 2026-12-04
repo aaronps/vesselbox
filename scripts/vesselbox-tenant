@@ -19,13 +19,12 @@
 set -eu
 
 VOLUME_DIR=/tenant
-TENANT_PID_FILE=/tmp/tenant.pid
 
 if [ "$#" -eq 0 ]; then
     set -- bash
 fi
 
-if [ -r "$TENANT_PID_FILE" ]; then
+if [ -e /proc/1/fd/100 ] && [ -e /proc/1/fd/101 ]; then
     exec /usr/local/sbin/vesselbox-init enter "$VOLUME_DIR" -- "$@"
 fi
 

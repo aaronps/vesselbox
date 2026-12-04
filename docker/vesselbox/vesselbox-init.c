@@ -49,7 +49,8 @@
 #define PATHBUF 512
 
 /* /tmp is the container's tmpfs */
-#define TENANT_PID_FILE "/tmp/tenant.pid"
+#define TENANT_NS_MNT_FD 100
+#define TENANT_NS_PID_FD 101
 
 /* allowed capabilities (ambient, inheritable, permitted and effective) */
 static const int allowed_capabilities[] = {
@@ -414,27 +415,48 @@ static void forward_exit_signal(int signo)
     errno = saved_errno;
 }
 
-static void save_tenant_pid(pid_t pid)
-{
-    char buf[128];
-    int fd, len;
-
-    fd = open(TENANT_PID_FILE, O_CREAT | O_WRONLY | O_TRUNC | O_CLOEXEC, 0600);
-    if (fd == -1) {
-        fprintf(stderr, "vesselbox-init: create %s: %s\n", TENANT_PID_FILE, strerror(errno));
-        return;
-    }
-
-    len = snprintf(buf, sizeof(buf), "%d", (int)pid);
-    if (write(fd, buf, (size_t)len) != len)
-        fprintf(stderr, "vesselbox-init: write %s: %s\n", TENANT_PID_FILE, strerror(errno));
-
-    close(fd);
-}
-
 static void cleanup_namespace_handles(void)
 {
-    unlink(TENANT_PID_FILE);
+    close(TENANT_NS_MNT_FD);
+    close(TENANT_NS_PID_FD);
+}
+
+static bool dup_namespace_handle(const char *path, int target)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+
+    if (fd == -1) {
+        fprintf(stderr, "vesselbox-init: open %s: %s\n", path, strerror(errno));
+        return false;
+    }
+
+    if (fd == target)
+        return true;
+
+    if (dup2(fd, target) == -1) {
+        fprintf(stderr, "vesselbox-init: dup2 %s: %s\n", path, strerror(errno));
+        close(fd);
+        return false;
+    }
+
+    close(fd);
+
+    return true;
+}
+
+static bool save_namespace_handles(pid_t pid)
+{
+    char src[PATHBUF];
+
+    snprintf(src, sizeof(src), "/proc/%d/ns/mnt", (int)pid);
+    if (!dup_namespace_handle(src, TENANT_NS_MNT_FD))
+        return false;
+
+    snprintf(src, sizeof(src), "/proc/%d/ns/pid", (int)pid);
+    if (!dup_namespace_handle(src, TENANT_NS_PID_FD))
+        return false;
+
+    return true;
 }
 
 /* detach the console so the tenant can use it */
@@ -455,7 +477,7 @@ static void supervise_tenant(const char *root, char **cmd)
     struct sigaction sa;
     sigset_t block, saved;
     pid_t pid, w;
-    int status;
+    int status, ready_pipe[2];
     size_t i;
     unsigned long flags;
 
@@ -476,6 +498,9 @@ static void supervise_tenant(const char *root, char **cmd)
 
     detach_console();
 
+    if (pipe2(ready_pipe, O_CLOEXEC) == -1)
+        die("pipe2");
+
     flags = CLONE_NEWPID | CLONE_NEWNS | SIGCHLD;
 
     /* no stack pointer and no CLONE_VM: this is fork() into new namespaces */
@@ -488,16 +513,45 @@ static void supervise_tenant(const char *root, char **cmd)
     if (pid == -1) {
         if (errno == EPERM)
             fprintf(stderr, "vesselbox-init: clone: EPERM - is the seccomp profile applied?\n");
+        close(ready_pipe[0]);
+        close(ready_pipe[1]);
         die("clone(CLONE_NEWPID|CLONE_NEWNS)");
     }
 
     if (pid == 0) {
+        char ready = '0';
+
+        close(ready_pipe[1]);
+
+        while (read(ready_pipe[0], &ready, 1) == -1 && errno == EINTR)
+            ;
+
+        close(ready_pipe[0]);
+
+        if (ready != '1')
+            _exit(1);
+
         supervise_child(root, cmd);
         _exit(1);
     }
 
+    close(ready_pipe[0]);
+
     tenant_pid = (sig_atomic_t)pid;
-    save_tenant_pid(pid);
+
+    if (!save_namespace_handles(pid)) {
+        close(ready_pipe[1]);
+        _exit(1);
+    }
+
+    while (write(ready_pipe[1], "1", 1) != 1) {
+        if (errno != EINTR) {
+            close(ready_pipe[1]);
+            die("write ready pipe");
+        }
+    }
+
+    close(ready_pipe[1]);
 
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = forward_exit_signal;
@@ -540,40 +594,20 @@ static void supervise_tenant(const char *root, char **cmd)
 
 static void enter_tenant(const char *root, char **cmd)
 {
-    char src[PATHBUF], buf[128];
-    int fd, mount_fd, pid_fd, enter_pid, status;
-    pid_t child;
-    ssize_t n;
+    char src[PATHBUF];
 
-    fd = open(TENANT_PID_FILE, O_RDONLY | O_CLOEXEC);
-    if (fd == -1) {
-        fprintf(stderr, "vesselbox-init: open %s: %s (is the tenant running?)\n", TENANT_PID_FILE, strerror(errno));
-        _exit(1);
-    }
+    snprintf(src, sizeof(src), "/proc/1/fd/%d", TENANT_NS_MNT_FD);
 
-    n = read(fd, buf, sizeof(buf) - 1);
-    close(fd);
-    if (n <= 0) {
-        fprintf(stderr, "vesselbox-init: %s is empty\n", TENANT_PID_FILE);
-        _exit(1);
-    }
-    buf[n] = '\0';
-
-    if (sscanf(buf, "%d", &enter_pid) != 1) {
-        fprintf(stderr, "vesselbox-init: cannot parse %s\n", TENANT_PID_FILE);
-        _exit(1);
-    }
-
-    snprintf(src, sizeof(src), "/proc/%d/ns/mnt", enter_pid);
-
-    mount_fd = open(src, O_RDONLY | O_CLOEXEC);
+    int mount_fd = open(src, O_RDONLY | O_CLOEXEC);
     if (mount_fd == -1) {
-        fprintf(stderr, "vesselbox-init: open %s: %s\n", src, strerror(errno));
+        fprintf(stderr, "vesselbox-init: open %s: %s (is the tenant running?)\n",
+                src, strerror(errno));
         _exit(1);
     }
 
-    snprintf(src, sizeof(src), "/proc/%d/ns/pid", enter_pid);
-    pid_fd = open(src, O_RDONLY | O_CLOEXEC);
+    snprintf(src, sizeof(src), "/proc/1/fd/%d", TENANT_NS_PID_FD);
+    
+    int pid_fd = open(src, O_RDONLY | O_CLOEXEC);
     if (pid_fd == -1) {
         fprintf(stderr, "vesselbox-init: open %s: %s\n", src, strerror(errno));
         _exit(1);
@@ -593,7 +627,7 @@ static void enter_tenant(const char *root, char **cmd)
     close(pid_fd);
 
     /* setns(CLONE_NEWPID) applies to children only */
-    child = fork();
+    pid_t child = fork();
     if (child == -1)
         die("fork");
 
@@ -601,6 +635,7 @@ static void enter_tenant(const char *root, char **cmd)
         go_into_it(cmd);
     }
 
+    int status;
     if (waitpid(child, &status, 0) == -1)
         die("waitpid");
 
