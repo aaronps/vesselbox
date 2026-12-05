@@ -23,6 +23,7 @@ services:
           create_host_path: false
 
     # the following 2 rules are needed to be able to use loop devices
-    device_cgroup_rules:
-      - "c 10:237 rwm"   # loop-control
-      - "b 7:* rwm"      # all loop block devices
+    # the vesselbox service template includes them
+    # device_cgroup_rules:
+    #   - "c 10:237 rwm"   # loop-control
+    #   - "b 7:* rwm"      # all loop block devices

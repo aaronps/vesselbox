@@ -42,6 +42,12 @@ services:
         soft: 0
         hard: -1
 
+    # the following 2 rules are needed to be able to use loop devices
+    # only used by admin, tenant cannot access these.
+    device_cgroup_rules:
+      - "c 10:237 rwm"   # loop-control
+      - "b 7:* rwm"      # all loop block devices
+
   vesselbox-from-dist:
     extends:
       service: vesselbox

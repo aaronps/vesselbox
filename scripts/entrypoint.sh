@@ -228,7 +228,10 @@ prepare_volume() {
 
 pre_checks
 
-/usr/local/sbin/vesselbox-disk.sh
+[ -z "$VESSELBOX_DISK" ] || {
+    echo "Mounting tenant disk..."
+    /usr/local/sbin/vesselbox-disk.sh "$VESSELBOX_DISK" "$VOLUME_DIR"
+}
 
 prepare_volume
 

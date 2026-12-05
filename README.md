@@ -176,7 +176,7 @@ example, connect to port 2222.
 - [ ] when entering the admin environment, the prompt should have some kind of information detailing this, sometimes the prompt of the admin and the tenant is undistinguisable, just a little bit of QOL.
 - [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
 - [ ] now not using pivot_root, seccomp needs review
-- [ ] remove the allow root login from vesselbox-setup, is a remnant of an old version
+- [ ] remove the PermitRootLogin from vesselbox-setup, is a remnant of an old version
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
       vesselbox-setup and other subcommands.
 - [ ] nvidia gpu

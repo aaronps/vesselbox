@@ -14,12 +14,13 @@
 # limitations under the License.
 
 
-# if $VESSELBOX_DISK is defined, mount it to /tenant as a loop device. It is
-# automatically freed on container exit
+# mount $1 (a disk image) on $2 as a loop device. Called without a disk it
+# does nothing.
 
 set -eu
 
-VOLUME_DIR=/tenant
+DISK="${1:-}"
+VOLUME_DIR="${2:-}"
 MAX_TRIES=10
 LOOPDEV=
 
@@ -33,13 +34,14 @@ cleanup() {
     exit "$rc"
 }
 
-[ -n "${VESSELBOX_DISK:-}" ] || exit 0
+[ -n "$DISK" ] || exit 0
 
-[ -e "$VESSELBOX_DISK" ] || { echo "vesselbox-disk: $VESSELBOX_DISK does not exist"; exit 1; }
+[ -n "$VOLUME_DIR" ] || { echo "vesselbox-disk: no target directory given"; exit 1; }
+[ -e "$DISK" ] || { echo "vesselbox-disk: $DISK does not exist"; exit 1; }
 [ -d "$VOLUME_DIR" ] || { echo "vesselbox-disk: $VOLUME_DIR does not exist in the image"; exit 1; }
 
 if mountpoint -q "$VOLUME_DIR"; then
-    echo "vesselbox-disk: $VOLUME_DIR has something already mounted, either don't do it or unset VESSELBOX_DISK"
+    echo "vesselbox-disk: $VOLUME_DIR has something already mounted"
     exit 1
 fi
 
@@ -56,7 +58,7 @@ while [ "$try" -lt "$MAX_TRIES" ]; do
 
     mknod "$dev" b 7 "$minor"
 
-    if losetup "$dev" "$VESSELBOX_DISK"; then
+    if losetup "$dev" "$DISK"; then
         LOOPDEV=$dev
         break
     fi
@@ -64,6 +66,6 @@ while [ "$try" -lt "$MAX_TRIES" ]; do
     rm -f "$dev"
 done
 
-[ -n "$LOOPDEV" ] || { echo "vesselbox-disk: could not attach $VESSELBOX_DISK in $MAX_TRIES tries"; exit 1; }
+[ -n "$LOOPDEV" ] || { echo "vesselbox-disk: could not attach $DISK in $MAX_TRIES tries"; exit 1; }
 
 mount "$LOOPDEV" "$VOLUME_DIR"

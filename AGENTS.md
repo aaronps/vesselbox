@@ -53,6 +53,18 @@ Environment tarball (same pattern for every `docker/<env>`):
 Smoke checks: `systemctl is-system-running`, `systemctl --failed`, ssh login,
 install a package, restart, verify it persisted.
 
+## Clone a volume
+
+To move a tenant volume to a different volume or disk image:
+
+1. stop the environment (`docker compose down {name}`), update compose to mount
+   the new volume at `/tenant` (or set `VESSELBOX_DISK=/images/new.disk` for a
+   disk image).
+2. run `docker compose run --rm --entrypoint vesselbox-setup -v {volume-or-disk}:{source} {name} clone --clone-source={source}`.
+   when using a compose volume, you have to use the full volume name, which includes the project name.
+   use `reclone` instead of `clone` to wipe the existing tenant data.
+3. Done, now the service uses the new volume.
+
 ## Invariants — do not regress
 
 - `vesselbox-init` stays static and outside the volume.
