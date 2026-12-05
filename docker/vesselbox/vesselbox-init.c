@@ -312,9 +312,9 @@ static void chroot_into(const char *new_root)
 }
 
 static void go_into_it(char **cmd) {
-    // this is --securebits=+noroot
-    if (prctl(PR_SET_SECUREBITS, SECBIT_NOROOT) == -1)
-        die("PR_SET_SECUREBITS");
+    // this is --securebits=+noroot but it forbids sudo, disabled for now.
+    // if (prctl(PR_SET_SECUREBITS, SECBIT_NOROOT) == -1)
+    //     die("PR_SET_SECUREBITS");
 
     setup_capabilities();
     cleanup_environment();

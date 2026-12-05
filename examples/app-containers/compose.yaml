@@ -170,7 +170,7 @@ services:
     environment:
       - VESSELBOX_SETUP=--nopass --registry=${REGISTRY-ghcr.io}/openhands/agent-canvas:1.48.0
 
-      # code-server image needs some special `ENV` values too
+      # openhands image needs some special `ENV` values too
 
       - HOME=/home/openhands
       - LANG=C.UTF-8
