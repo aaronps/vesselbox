@@ -368,10 +368,6 @@ static void supervise_child(const char *root, char **cmd)
     if (setpgid(0, 0) == -1)
         die("setpgid");
 
-    /* TODO: decide to be a slave or not to be, this is the question */
-    // if (mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL) == -1)
-    //     die("mount / slave");
-
     /* mount a new procfs for the tenant */
     snprintf(path, sizeof(path), "%s/proc", root);
     if (umount2(path, MNT_DETACH) == -1 && errno != EINVAL && errno != ENOENT)
@@ -395,6 +391,23 @@ static void supervise_child(const char *root, char **cmd)
         snprintf(src, sizeof(src), "%s/dev/pts/ptmx", root);
         if (mount(src, path, NULL, MS_BIND, NULL) == -1)
             die("bind /dev/ptmx");
+    }
+
+    /* From this point we become a slave and we can remount things ro only for
+     * tenant eyes */
+    if (mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL) == -1)
+        die("mount / slave");
+
+    snprintf(path, sizeof(path), "%s/sys", root);
+
+    /* Two different mount modes requires different arguments, we try one, and
+     * if fails, try the other */
+    if (mount(NULL, path, NULL, MS_REMOUNT | MS_BIND | MS_RDONLY, NULL) == -1) {
+        if (errno != EINVAL)
+            die("remount /sys read-only (bind)");
+
+        if (mount(NULL, path, NULL, MS_REMOUNT | MS_RDONLY, NULL) == -1)
+            die("remount /sys read-only");
     }
 
     chroot_into(root);

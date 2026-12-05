@@ -85,7 +85,6 @@ setup_sys_overlay() {
 
     mount -o remount,rw /sys/fs/cgroup
     mount --rbind /sys/fs/cgroup "$VOLUME_DIR/sys/fs/cgroup"
-    mount -o remount,ro "$VOLUME_DIR/sys"
 }
 
 # Copy readable attribute files of a sysfs tree, skipping symlinks and unreadable.
