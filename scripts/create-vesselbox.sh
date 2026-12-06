@@ -24,6 +24,16 @@ IMAGE=
 PORTS=()
 RESTART=
 
+# fixed options for the environment container; the name options, the signal
+# options, the ports and the restart policy are appended to these below
+CREATE_ARGS=(
+    -t
+    --cap-add SYS_ADMIN
+    --cgroupns=private
+    --read-only
+    --tmpfs /tmp
+)
+
 while [ $# -ge 1 ]; do case $1 in
 
     --port=*)
@@ -42,13 +52,31 @@ while [ $# -ge 1 ]; do case $1 in
         shift
         ;;
 
+    --systemd)
+        CREATE_ARGS+=(-e VESSELBOX_SIGNAL=SIGRTMIN+3)
+        shift
+        ;;
+
+    --signal=*)
+        CREATE_ARGS+=(-e "VESSELBOX_SIGNAL=${1#*=}")
+        shift
+        ;;
+
+    --signal)
+        [ $# -lt 2 ] && { echo "--signal requires argument"; exit 1; }
+        CREATE_ARGS+=(-e "VESSELBOX_SIGNAL=$2")
+        shift 2
+        ;;
+
     --help)
-        echo "Usage: $(basename $0) NAME IMAGE_FILE [--port HOST:CONTAINER]... [--restart]"
+        echo "Usage: $(basename $0) NAME IMAGE_FILE [--systemd|--signal SIGNAL] [--port HOST:CONTAINER]... [--restart]"
         echo ""
         echo "Create a vesselbox environment using docker."
         echo ""
         echo "  NAME        name for the vesselbox, shared with the volume, container and hostname"
         echo "  IMAGE_FILE  container image file"
+        echo "  --systemd   the environment runs systemd; uses signal SIGRTMIN+3 to stop it"
+        echo "  --signal SIGNAL  use signal SIGNAL to stop the environment (default SIGTERM)"
         echo "  --port HOST:CONTAINER  forward a port, may be repeated (e.g. --port 2222:22)"
         echo "  --restart   create the container with --restart always"
         echo "  --help      show this help message"
@@ -125,16 +153,10 @@ fi
 
 # --- create the container ---
 
-CREATE_ARGS=(
-    -t
+CREATE_ARGS+=(
     --name "$NAME"
     --hostname "$NAME"
-    --stop-signal SIGRTMIN+3
-    --cap-add SYS_ADMIN
     --security-opt "seccomp=$SECCOMP"
-    --cgroupns=private
-    --read-only
-    --tmpfs /tmp
     -v "$NAME:/tenant"
 )
 

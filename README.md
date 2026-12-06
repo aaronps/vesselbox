@@ -206,12 +206,14 @@ services:
 Use `scripts/create-vesselbox.sh` to create an environment, the initial root
 password will be asked on creation.
 ```sh
-scripts/create-vesselbox.sh mybox dist/ubuntu24.04.docker.tar --port 2222:22
+scripts/create-vesselbox.sh mybox dist/ubuntu24.04.docker.tar --port 2222:22 --systemd --restart
 ```
 
 - `mybox` is the volume, the container and the hostname of the environment.
 - `--port HOST:CONTAINER` forwards ports and may be repeated.
 - `--restart` creates the container with `--restart always`.
+- `--systemd` use this when the environment uses systemd.
+- `--signal VALUE` sends a custom signal to stop the environment.
 
 After the environment is created, start it with `docker start mybox`, on this
 example, connect to port 2222.
