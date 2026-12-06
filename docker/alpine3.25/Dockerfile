@@ -1,0 +1,68 @@
+# Copyright 2026 Aaron Perez Sanchez <aaronperezsanchez@hotmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+ARG REGISTRY="docker.io"
+ARG CACHE_ID="alpine3.25"
+ARG ALPINE_MIRROR=""
+ARG TZ=UTC LANG=C.UTF8
+
+FROM $REGISTRY/library/alpine:3.25
+
+ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR TZ LANG
+
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,cdn\.alpinelinux\.org,${ALPINE_MIRROR},g" /etc/apk/repositories; fi
+
+ENV TZ=$TZ \
+    LANG=$LANG
+
+RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
+    apk update \
+ && apk upgrade \
+ && apk add openrc openssh busybox-openrc agetty tzdata \
+ && rm -f /etc/ssh/ssh_host_*
+
+RUN rc-update add mtab boot \
+ && rc-update add syslog boot \
+ && rc-update add sshd default \
+ && rc-update add crond default \
+ && rm -f /etc/init.d/acpid /etc/init.d/watchdog /etc/init.d/hwdrivers /etc/init.d/machine-id
+
+RUN sed -i 's/^#rc_cgroup_mode=.*/rc_cgroup_mode="none"/' /etc/rc.conf
+
+# patch alpine's /etc/inittab.
+RUN sed -i 's,^tty,#tty,' /etc/inittab \
+ && printf '%s\n' \
+    '' \
+    '# vesselbox: console getty, auto-enabled when available.' \
+    '# DO NOT EDIT the line below: it is automatic' \
+    '#console::respawn:/sbin/agetty --noclear console 38400' \
+    '' \
+    >> /etc/inittab
+
+# vesselbox expects /usr/sbin/init, we take this opportunity to auto enable getty
+# when usable.
+COPY <<'EOF' /usr/sbin/init
+#!/bin/sh
+# vesselbox: enable the console getty only when the container has a real console.
+
+if [ ! -e /run/vesselbox-console ]; then
+    sed -i 's,^#console::respawn:,console::respawn:,' /etc/inittab
+else
+    sed -i 's,^console::respawn:,#console::respawn:,' /etc/inittab
+fi
+
+exec /sbin/init "$@"
+EOF
+
+RUN chmod 755 /usr/sbin/init

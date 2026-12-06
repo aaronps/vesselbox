@@ -13,19 +13,19 @@
 # limitations under the License.
 
 ARG REGISTRY="docker.io"
-ARG CACHE_ID="alpine3.24"
+ARG CACHE_ID="alpine3.25"
 ARG ALPINE_MIRROR=""
 
 # build vesselbox-init
-FROM $REGISTRY/library/alpine:3.24.2 AS builder
+FROM $REGISTRY/library/alpine:3.25 AS builder
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
-RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
 
-RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apt-lists-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
+RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
- && apk add --no-cache gcc musl-dev linux-headers
+ && apk add gcc musl-dev linux-headers
 
 COPY docker/vesselbox/vesselbox-init.c docker/vesselbox/vesselbox-console.c /src/
 
@@ -33,15 +33,15 @@ RUN gcc -O2 -static -s -Wall -Wextra -o /vesselbox-init /src/vesselbox-init.c \
  && gcc -O2 -static -s -Wall -Wextra -o /vesselbox-console /src/vesselbox-console.c
 
 # main result
-FROM $REGISTRY/library/alpine:3.24.2
+FROM $REGISTRY/library/alpine:3.25
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
-RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
 
-RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apt-lists-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
+RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
- && apk add bash crane coreutils findmnt
+ && apk add bash crane coreutils findmnt mount
 
 # cleanup root groups, useful when admin execs in
 RUN sed -i -E '/^root:/! { s/root,//g; s/,root//g; s/:root$/:/ }' /etc/group

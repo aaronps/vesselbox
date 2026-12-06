@@ -16,6 +16,7 @@ volumes:
   rockylinux10:
   almalinux10:
   alpine324:
+  alpine325:
 
 services:
 
@@ -285,4 +286,25 @@ services:
     volumes:
       - type: volume
         source: alpine324
+        target: /tenant
+
+  alpine325:
+    hostname: alpine325
+
+    extends:
+      file: vesselbox-service.yaml
+      service: vesselbox
+
+    profiles:
+      - manual
+
+    environment:
+      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/alpine:3.25 --insecure
+
+    ports:
+      - 20032:22
+
+    volumes:
+      - type: volume
+        source: alpine325
         target: /tenant
