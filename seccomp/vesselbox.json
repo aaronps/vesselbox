@@ -1014,19 +1014,17 @@
 			"args": [
 				{
 					"index": 0,
-					"value": 2114060288,
+					"value": 268435456,
 					"op": "SCMP_CMP_MASKED_EQ"
 				}
 			],
 			"excludes": {
-				"caps": [
-					"CAP_SYS_ADMIN"
-				],
 				"arches": [
 					"s390",
 					"s390x"
 				]
-			}
+			},
+			"comment": "vesselbox: Supervisor can clone anything except CLONE_NEWUSER. Tenant only when when no CLONE_NEW* restricted by CAP_SYS_ADMIN"
 		},
 		{
 			"names": [
@@ -1036,20 +1034,15 @@
 			"args": [
 				{
 					"index": 1,
-					"value": 2114060288,
+					"value": 268435456,
 					"op": "SCMP_CMP_MASKED_EQ"
 				}
 			],
-			"comment": "s390 parameter ordering for clone is different",
+			"comment": "s390 parameter ordering for clone is different. vesselbox: CAP_SYS_ADMIN not excluded",
 			"includes": {
 				"arches": [
 					"s390",
 					"s390x"
-				]
-			},
-			"excludes": {
-				"caps": [
-					"CAP_SYS_ADMIN"
 				]
 			}
 		},
@@ -1059,11 +1052,7 @@
 			],
 			"action": "SCMP_ACT_ERRNO",
 			"errnoRet": 38,
-			"excludes": {
-				"caps": [
-					"CAP_SYS_ADMIN"
-				]
-			}
+			"comment": "vesselbox: clone3 never allowed even with CAP_SYS_ADMIN, ENOSYS(38) forces fallback to clone."
 		},
 		{
 			"names": [
@@ -1194,11 +1183,7 @@
 				"bpf"
 			],
 			"action": "SCMP_ACT_ALLOW",
-			"includes": {
-				"caps": [
-					"CAP_BPF"
-				]
-			}
+			"comment": "vesselbox-dind: bpf needed by docker, this rule allow us to use without the extra cap as we have CAP_SYS_ADMIN"
 		},
 		{
 			"names": [
@@ -1213,89 +1198,63 @@
 		},
 		{
 			"names": [
-				"clone"
-			],
-			"action": "SCMP_ACT_ALLOW",
-			"args": [
-				{
-					"index": 0,
-					"value": 2114060288,
-					"op": "SCMP_CMP_MASKED_EQ"
-				}
-			],
-			"excludes": {
-				"arches": [
-					"s390",
-					"s390x"
-				]
-			},
-			"comment": "vesselbox: allow clone only when no new-namespace flags are requested"
-		},
-		{
-			"names": [
-				"clone"
-			],
-			"action": "SCMP_ACT_ALLOW",
-			"args": [
-				{
-					"index": 0,
-					"value": 2114060288,
-					"valueTwo": 537001984,
-					"op": "SCMP_CMP_MASKED_EQ"
-				}
-			],
-			"excludes": {
-				"arches": [
-					"s390",
-					"s390x"
-				]
-			},
-			"comment": "vesselbox: allow clone(CLONE_NEWNS|CLONE_NEWPID) for the supervisor"
-		},
-		{
-			"names": [
 				"setns"
 			],
 			"action": "SCMP_ACT_ALLOW",
-			"args": [
-				{
-					"index": 1,
-					"value": 131072,
-					"op": "SCMP_CMP_EQ"
-				}
-			],
-			"comment": "vesselbox: enter - mount namespace"
-		},
-		{
-			"names": [
-				"setns"
-			],
-			"action": "SCMP_ACT_ALLOW",
-			"args": [
-				{
-					"index": 1,
-					"value": 536870912,
-					"op": "SCMP_CMP_EQ"
-				}
-			],
-			"comment": "vesselbox: enter - pid namespace"
-		},
-		{
-			"names": [
-				"clone3"
-			],
-			"action": "SCMP_ACT_ERRNO",
-			"errnoRet": 38,
-			"comment": "vesselbox: ENOSYS forces fallback to clone"
+			"comment": "vesselbox: Supervisor only, enter any namespace, requires CAP_SYS_ADMIN."
 		},
 		{
 			"names": [
 				"mount",
 				"umount",
-				"umount2"
+				"umount2",
+				"pivot_root"
 			],
 			"action": "SCMP_ACT_ALLOW",
-			"comment": "vesselbox: bootstrap only, requires CAP_SYS_ADMIN in the kernel"
+			"comment": "vesselbox: Supervisor only, requires CAP_SYS_ADMIN."
+		},
+		{
+			"names": [
+				"fsopen",
+				"fsconfig",
+				"fsmount",
+				"fspick",
+				"open_tree",
+				"move_mount",
+				"mount_setattr"
+			],
+			"action": "SCMP_ACT_ALLOW",
+			"comment": "vesselbox: Supervisor only, new mount API used by newer tools, requires CAP_SYS_ADMIN."
+		},
+		{
+			"names": [
+				"unshare"
+			],
+			"action": "SCMP_ACT_ALLOW",
+			"args": [
+				{
+					"index": 0,
+					"value": 268435456,
+					"op": "SCMP_CMP_MASKED_EQ"
+				}
+			],
+			"comment": "vesselbox-dind: Supervisor only, allow unshare except with CLONE_NEWUSER, requires CAP_SYS_ADMIN."
+		},
+		{
+			"names": [
+				"sethostname",
+				"setdomainname"
+			],
+			"action": "SCMP_ACT_ALLOW",
+			"comment": "vesselbox-dind: Supervisor only, dind sets the UTS name of its container"
+		},
+		{
+			"names": [
+				"keyctl"
+			],
+			"action": "SCMP_ACT_ERRNO",
+			"errnoRet": 38,
+			"comment": "vesselbox-dind: dind will work if errno is ENOSYS but not if EPERM. Anyway this function is rejected."
 		}
 	]
 }

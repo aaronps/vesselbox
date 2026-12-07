@@ -2,31 +2,27 @@
 
 `vesselbox.json` is the seccomp profile applied to every vesselbox container.
 It is derived from Docker's default profile with one block removed and some
-extra rules, to allow vesselbox bootstrapping and tightening some security.
+extra rules to allow vesselbox bootstrapping and tightening some security.
 
 ## Provenance
 
-- Source: `https://github.com/moby/profiles/blob/main/seccomp/default.json`
+- Upstream: `https://github.com/moby/profiles/blob/main/seccomp/default.json`
   sha256 `3320527d4568265ac97a077609b1bfd4cfd0d789eeb9239b7e094b1526675406`
 - Derived: `seccomp/vesselbox.json`
-  sha256 `46877949a0de59b02bebe9a20e20a2a66773120992729c00a93e0397d87b116b`
+  sha256 `5e7dca531cc76778946d4a0f20ed7f8b08548a82d762bfa917e990c233ae6861`
 
 ## Changes from the default profile
 
-1. **Removed** the rule with `"includes": {"caps": ["CAP_SYS_ADMIN"]}`.
-   It enabled 26 syscalls for any container created with `SYS_ADMIN` that would
-   allow a vesselbox to create a user namespace and mount anything inside it.
-2. **Added** `clone` allowed when no security-relevant `CLONE_NEW*` namespace flag is requested.
-3. **Added** `clone3` returning `ENOSYS` so libc falls back to `clone`.
-4. **Added** `mount`, `umount`, `umount2` for the vesselbox
-   bootstrap. These need `CAP_SYS_ADMIN` which is removed during boot.
-
-## Regenerating
-
-1. Download `https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json`
-2. Apply the changes described before
-3. Save in `vesselbox.json`
-4. Update the hashes in this file
+1. **Removed** a rule allowing 26 unchecked syscalls for containers with 
+   CAP_SYS_ADMIN, vesselbox container always has this capability, but we limit
+   what these functions can do.
+2. **Replaced** `clone` forbids flag `CLONE_NEWUSER`.
+3. **Replaced** `clone3` fails with `ENOSYS` so `clone` is used.
+4. **Added** `setns` needed to enter tenant environment.
+5. **Added** `mount` and friends so we can prepare the tenant environment.
+6. **Added** `unshare` also forbids flag `CLONE_NEWUSER`.
+7. **Added** hostname related, mostly for dind use.
+8. **Added** `keyctl` returning `ENOSYS` instead of `EPERM`.
 
 ## Docker / compose
 
