@@ -58,25 +58,25 @@ services:
         source: dev
         target: /tenant
       - type: bind
-        source: ./scripts/entrypoint.sh
+        source: ./src/scripts/entrypoint.sh
         target: /usr/local/sbin/entrypoint.sh
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ./scripts/vesselbox-setup
+        source: ./src/scripts/vesselbox-setup
         target: /usr/local/sbin/vesselbox-setup
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ./scripts/vesselbox-disk.sh
+        source: ./src/scripts/vesselbox-disk.sh
         target: /usr/local/sbin/vesselbox-disk.sh
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ./scripts/vesselbox-tenant
+        source: ./src/scripts/vesselbox-tenant
         target: /usr/local/sbin/vesselbox-tenant
         read_only: true
         bind:

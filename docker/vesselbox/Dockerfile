@@ -17,7 +17,7 @@ ARG CACHE_ID="alpine3.25"
 ARG ALPINE_MIRROR=""
 
 # build vesselbox-init
-FROM $REGISTRY/library/alpine:3.25 AS builder
+FROM $REGISTRY/library/alpine:3.25 AS c-builder
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
@@ -25,12 +25,11 @@ RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${A
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
- && apk add gcc musl-dev linux-headers
+ && apk add gcc make musl-dev linux-headers
 
-COPY docker/vesselbox/vesselbox-init.c docker/vesselbox/vesselbox-console.c /src/
+COPY src/c /src
 
-RUN gcc -O2 -static -s -Wall -Wextra -o /vesselbox-init /src/vesselbox-init.c \
- && gcc -O2 -static -s -Wall -Wextra -o /vesselbox-console /src/vesselbox-console.c
+RUN make -C /src
 
 # main result
 FROM $REGISTRY/library/alpine:3.25
@@ -46,16 +45,16 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE
 # cleanup root groups, useful when admin execs in
 RUN sed -i -E '/^root:/! { s/root,//g; s/,root//g; s/:root$/:/ }' /etc/group
 
-COPY --from=builder --chmod=500 \
-    /vesselbox-init \
-    /vesselbox-console \
+COPY --from=c-builder --chmod=500 \
+    /src/build/vesselbox-init \
+    /src/build/vesselbox-console \
     /usr/local/sbin/
 
 COPY --chmod=500 \
-    scripts/entrypoint.sh \
-    scripts/vesselbox-setup \
-    scripts/vesselbox-disk.sh \
-    scripts/vesselbox-tenant \
+    src/scripts/entrypoint.sh \
+    src/scripts/vesselbox-setup \
+    src/scripts/vesselbox-disk.sh \
+    src/scripts/vesselbox-tenant \
     /usr/local/sbin/
 
 RUN mkdir /tenant

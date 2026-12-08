@@ -7,20 +7,24 @@ there; users connect over SSH and use it like a real server.
 
 ## Layout
 
-- `docker/vesselbox/` — the bootstrap image; `vesselbox-init.c` puts the tenant
-  in its own namespaces, chroots into the volume, drops capabilities, execs PID 1.
+- `docker/vesselbox/` — the bootstrap image Dockerfile.
 - `docker/<env>/` — one Dockerfile per environment to adjust for differences.
-- `scripts/entrypoint.sh` — set up the tenant volume before vesselbox-init.
+- `src/c/` — the bootstrap helpers; `vesselbox-init.c` puts the tenant in its own
+  namespaces, chroots into the volume, drops capabilities, execs PID 1, and
+  `vesselbox-console.c` guards or fakes the console. Built with `src/c/Makefile`.
+- `src/scripts/entrypoint.sh` — set up the tenant volume before vesselbox-init.
   `VESSELBOX_SIGNAL` is the signal the supervisor sends to the tenant's PID 1
   (default `SIGTERM`; e.g. `SIGRTMIN+3` for systemd).
-- `scripts/vesselbox-setup` — fills `/tenant` from any of the supported sources;
-  sets the root password.
-- `scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/tenant` through a
-  loop device in the bootstrap.
-- `scripts/vesselbox-tenant` — enter the tenant from the bootstrap with only
+- `src/scripts/vesselbox-setup` — fills `/tenant` from any of the supported
+  sources; sets the root password.
+- `src/scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/tenant` through
+  a loop device in the bootstrap.
+- `src/scripts/vesselbox-tenant` — enter the tenant from the bootstrap with only
   the tenant's own capabilities.
+- `scripts/create-vesselbox.sh` — host-side helper to create an environment with
+  plain docker; not part of the image.
 - `seccomp/vesselbox.json` — required seccomp profile.
-- `compose.yaml` — `dev` service (bind-mounts `scripts/` and `dist/`) plus
+- `compose.yaml` — `dev` service (bind-mounts `src/scripts/` and `dist/`) plus
   per-distro services and a local `registry` (zot) for development.
 - `dist/` — environment tarballs (gitignored).
 
@@ -30,8 +34,8 @@ Bootstrap image:
 
     docker buildx build . -f docker/vesselbox/Dockerfile -t vesselbox/vesselbox:latest
 
-Rebuild after changing `scripts/entrypoint.sh` or `vesselbox-init.c` (unless
-testing with `dev`, which bind-mounts `scripts/`).
+Rebuild after changing anything in `src/scripts/` or `src/c/` (unless testing
+with `dev`, which bind-mounts `src/scripts/`; the C helpers are baked in).
 
 Environment tarball (same pattern for every `docker/<env>`):
 
@@ -68,13 +72,11 @@ To move a tenant volume to a different volume or disk image:
 ## Invariants — do not regress
 
 - `vesselbox-init` stays static and outside the volume.
-- Capabilities are hardcoded in `vesselbox-init.c`: 12-cap allowlist for
+- Capabilities are hardcoded in `src/c/vesselbox-init.c`: 12-cap allowlist for
   PID 1, only `setfcap` in the bounding set; never `sys_admin`/`mknod`.
 - The seccomp profile is required on every vesselbox container (blocks user
   namespaces despite the bootstrap `SYS_ADMIN`).
 - Containers run `read_only: true` with `tmpfs: /tmp`.
-- `SECBIT_NOROOT` stays unlocked — locking breaks every systemd unit
-  (213/SECUREBITS).
 - `setfcap` and `audit_write` are needed by package post-installs and Debian 13
   dbus; do not remove.
 
