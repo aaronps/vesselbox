@@ -7,11 +7,13 @@ there; users connect over SSH and use it like a real server.
 
 ## Layout
 
-- `docker/vesselbox/` — the bootstrap image Dockerfile.
+- `docker/vesselbox/` — the bootstrap image with two variants, default and dind.
 - `docker/<env>/` — one Dockerfile per environment to adjust for differences.
 - `src/c/` — the bootstrap helpers; `vesselbox-init.c` puts the tenant in its own
   namespaces, chroots into the volume, drops capabilities, execs PID 1, and
   `vesselbox-console.c` guards or fakes the console. Built with `src/c/Makefile`.
+- `src/go/` — `vssbox-container-shim`, a single busybox-style binary with two
+  applets: `runc`/`vesselbox-runtime` and `vesselbox-dapiproxy`.
 - `src/scripts/entrypoint.sh` — set up the tenant volume before vesselbox-init.
   `VESSELBOX_SIGNAL` is the signal the supervisor sends to the tenant's PID 1
   (default `SIGTERM`; e.g. `SIGRTMIN+3` for systemd).
@@ -22,10 +24,10 @@ there; users connect over SSH and use it like a real server.
 - `src/scripts/vesselbox-tenant` — enter the tenant from the bootstrap with only
   the tenant's own capabilities.
 - `scripts/create-vesselbox.sh` — host-side helper to create an environment with
-  plain docker; not part of the image.
+  plain docker.
 - `seccomp/vesselbox.json` — required seccomp profile.
-- `compose.yaml` — `dev` service (bind-mounts `src/scripts/` and `dist/`) plus
-  per-distro services and a local `registry` (zot) for development.
+- `compose.yaml` — `dev` service used for development, bind-mounts scripts for
+  fast iterations. Per-distro services and a local `registry` (zot) for development.
 - `dist/` — environment tarballs (gitignored).
 
 ## Build
@@ -34,8 +36,13 @@ Bootstrap image:
 
     docker buildx build . -f docker/vesselbox/Dockerfile -t vesselbox/vesselbox:latest
 
-Rebuild after changing anything in `src/scripts/` or `src/c/` (unless testing
-with `dev`, which bind-mounts `src/scripts/`; the C helpers are baked in).
+Dind variant:
+
+    docker buildx build . -f docker/vesselbox/Dockerfile --target dind \
+        -t vesselbox/vesselbox:dind
+
+Rebuild after changing anything in `src/scripts/` (unless testing with `dev`) or
+`src/c/`; the C helpers are baked in). The `dind` target also bakes in `src/go/`.
 
 Environment tarball (same pattern for every `docker/<env>`):
 
@@ -90,5 +97,21 @@ To move a tenant volume to a different volume or disk image:
   mount namespace. The supervisor catches docker exit signals and sends
   `VESSELBOX_SIGNAL` to the tenant's PID 1. Systemd tenants set `VESSELBOX_SIGNAL=SIGRTMIN+3`
   environment variable.
+- The `dind` image replaces `/usr/bin/runc` with our custom shim and keeps the
+  real binary at `/usr/bin/runc.real` used by the shim. The same binary is
+  also linked as `/usr/local/sbin/vesselbox-runtime` and 
+  `/usr/local/sbin/vesselbox-dapiproxy`.
+- In `dind`, dockerd listens on `/run/docker.sock` in the bootstrap and
+  `vesselbox-dapiproxy` listens on `/run/vesselbox-docker.sock`, which is what
+  gets bind mounted at `/tenant/run/docker.sock`. The proxy handles modifications
+  between the tenant view and the docker view.
 - When reinitializing volumes set the VESSELBOX_PASSWORD environment variable, without it the operation will ask interactively for it and fail.
- 
+
+## Style
+
+- Comments: only non-obvious why or a trap. Never restate what the code does.
+  One explanation per fact — if it is in README or AGENTS.md, do not repeat it
+  in code.
+- Names: verb plus object, specific enough that a comment would be redundant.
+  Simple words beat clever ones.
+- README and AGENTS.md get a one-line summary, no details. Details live in code.

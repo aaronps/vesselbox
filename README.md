@@ -218,9 +218,17 @@ scripts/create-vesselbox.sh mybox dist/ubuntu24.04.docker.tar --port 2222:22 --s
 After the environment is created, start it with `docker start mybox`, on this
 example, connect to port 2222.
 
+### Docker inside an environment (dind variant)
+
+Build the bootstrap image with `--target dind` (name it vesselbox/vesselbox:dind).
+In that variant dockerd runs in the bootstrap and a docker socket is mounted onto
+the tenant. The tenant has to install his own docker-cli, and the tenant root may
+want to modify the docker socket group/permissions.
+
 ## Known limitations (needs review/recheck)
 
-- containerd/docker/podman won't run inside vesselbox environments.
+- docker/containerd/podman and such won't run inside vesselbox tenant environments;
+  docker can be used on the `dind` varian, which runs it on the supervisor environment.
 - Units using `PrivateUsers=` do not work, because creating a user namespace is blocked.
 - If a deployment needs a filesystem mounted (for example an NFS volume), the
   operator/admin has to mount it externally, you cannot mount things in these
@@ -230,6 +238,7 @@ example, connect to port 2222.
 
 ## TODO
 
+- [ ] dind: review how symlink inside the tenant are processed on the apiproxy.
 - [ ] maybe is time to move the Dockerfiles shared files somewhere shared, like "drop-ins".
 - [ ] vesselbox-setup: read the image's OCI config (env, workdir, user, entrypoint+cmd, VOLUME dirs), store it as the volume's default command; maybe a script setting env vars, mkdir volumes and running entrypoint+cmd on workdir.
 - [ ] when entering the admin environment, the prompt should have some kind of information detailing this, sometimes the prompt of the admin and the tenant is undistinguisable, just a little bit of QOL.

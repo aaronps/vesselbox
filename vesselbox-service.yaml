@@ -62,3 +62,20 @@ services:
         read_only: true
         bind:
           create_host_path: false
+
+  # dind version, requires netadmin
+  vesselbox-dind:
+    extends:
+      service: vesselbox
+
+    image: vesselbox/vesselbox:dind
+
+    cap_add:
+      - NET_ADMIN
+      # runc reads /proc/<pid>/ns/* of the container init. When the container
+      # joins the tenant pid namespace (--pid=host) that process is not
+      # dumpable from the bootstrap, so the check needs CAP_SYS_PTRACE here.
+      - SYS_PTRACE
+
+    tmpfs:
+      - /run

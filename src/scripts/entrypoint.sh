@@ -225,6 +225,66 @@ prepare_volume() {
 
 }
 
+setup_docker() {
+    # dockerd writes a couple of sysctls, e.g. disabling IPv6 on the container
+    # interfaces it creates.
+    mount -t proc -o remount,rw proc /proc/sys \
+        || mount -o remount,rw /proc/sys
+
+    # we need to move ourselves to a dedicated cgroup
+    mkdir -p /sys/fs/cgroup/supervisor
+
+    local proc
+    for proc in $(cat /sys/fs/cgroup/cgroup.procs); do
+        # let's try on best-effor basis
+        echo "$proc" > /sys/fs/cgroup/supervisor/cgroup.procs || true
+    done
+    
+    local avail=$(cat /sys/fs/cgroup/cgroup.controllers)
+    for ctrl in cpu cpuset io memory pids; do
+        case " $avail " in
+            *" $ctrl "*)
+                echo "+$ctrl" > /sys/fs/cgroup/cgroup.subtree_control
+                ;;
+        esac
+    done
+
+    # docker storage on tenant but invisible
+    # TODO: sanitize $VOLUME_DIR/var/lib/docker in case malicious tenant uses links.
+    mkdir -p "$VOLUME_DIR/var/lib/docker" /var/lib/docker
+    mount --bind "$VOLUME_DIR/var/lib/docker" /var/lib/docker
+    mount --make-private /var/lib/docker
+    mount -t tmpfs -o ro,mode=000 tmpfs "$VOLUME_DIR/var/lib/docker"
+}
+
+start_docker() {
+
+    setsid dockerd \
+        --data-root=/var/lib/docker \
+        --exec-root=/run/docker \
+        --pidfile=/run/docker.pid \
+        --host=unix:///run/docker.sock \
+        --default-runtime=vesselbox \
+        --add-runtime=vesselbox=/usr/local/sbin/vesselbox-runtime \
+        </dev/null &
+
+    # this solution is temporary (lol), just the initial approach to get things going.
+    setsid vesselbox-dapiproxy </dev/null &
+
+    local i
+    for i in $(seq 1 100); do
+        [ -S /run/vesselbox-docker.sock ] && break
+        sleep 0.1
+    done
+
+    if [ -S /run/vesselbox-docker.sock ]; then
+        touch "$VOLUME_DIR/run/docker.sock"
+        mount --bind /run/vesselbox-docker.sock "$VOLUME_DIR/run/docker.sock"
+    else
+        echo "vesselbox: docker api proxy did not come up, docker is unavailable" >&2
+    fi
+}
+
 pre_checks
 
 [ -z "$VESSELBOX_DISK" ] || {
@@ -233,6 +293,11 @@ pre_checks
 }
 
 prepare_volume
+
+if command -v dockerd >/dev/null 2>&1; then
+    setup_docker
+    start_docker
+fi
 
 # Some docs said to add env var container=docker, but I found it works without,
 # we will see.

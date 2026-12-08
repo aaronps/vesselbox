@@ -16,7 +16,8 @@ ARG REGISTRY="docker.io"
 ARG CACHE_ID="alpine3.25"
 ARG ALPINE_MIRROR=""
 
-# build vesselbox-init
+# --------------- build vesselbox-init and vesselbox-console --------------- #
+
 FROM $REGISTRY/library/alpine:3.25 AS c-builder
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
@@ -31,8 +32,27 @@ COPY src/c /src
 
 RUN make -C /src
 
-# main result
-FROM $REGISTRY/library/alpine:3.25
+# --------------------------- build dind helpers --------------------------- #
+
+FROM $REGISTRY/library/alpine:3.25 AS go-builder
+
+ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
+
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
+
+RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
+    apk update \
+ && apk add go
+
+COPY src/go /src
+
+RUN --mount=type=cache,target=/root/.cache/go-build,id=go-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
+    cd /src \
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /vssbox-container-shim .
+
+# ------------------------------ default image ------------------------------ #
+
+FROM $REGISTRY/library/alpine:3.25 AS vesselbox
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
@@ -45,18 +65,41 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE
 # cleanup root groups, useful when admin execs in
 RUN sed -i -E '/^root:/! { s/root,//g; s/,root//g; s/:root$/:/ }' /etc/group
 
-COPY --from=c-builder --chmod=500 \
-    /src/build/vesselbox-init \
-    /src/build/vesselbox-console \
-    /usr/local/sbin/
+COPY --from=c-builder --chmod=500 /src/build/ /usr/local/sbin/
 
-COPY --chmod=500 \
-    src/scripts/entrypoint.sh \
-    src/scripts/vesselbox-setup \
-    src/scripts/vesselbox-disk.sh \
-    src/scripts/vesselbox-tenant \
-    /usr/local/sbin/
+COPY --chmod=500 src/scripts/ /usr/local/sbin/
 
 RUN mkdir /tenant
 
 ENTRYPOINT [ "entrypoint.sh" ]
+
+# ------------------------------ dind variant ------------------------------ #
+
+FROM vesselbox AS dind
+
+ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
+
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
+
+RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
+    apk update \
+ && apk add docker-engine docker-cli iptables ip6tables
+
+# need this for docker
+RUN mkdir -p /var/lib/docker
+
+RUN mv /usr/bin/runc /usr/bin/runc.real \
+ && ln -s /usr/local/sbin/vssbox-container-shim /usr/bin/runc \
+ && ln -s vssbox-container-shim /usr/local/sbin/vesselbox-runtime \
+ && ln -s vssbox-container-shim /usr/local/sbin/vesselbox-dapiproxy
+
+# docker packages may add groups; re-cleanup
+RUN sed -i -E '/^root:/! { s/root,//g; s/,root//g; s/:root$/:/ }' /etc/group
+
+COPY --from=go-builder --chmod=500 \
+    /vssbox-container-shim \
+    /usr/local/sbin/
+
+# ---------------- this FROM defines the default image built ---------------- #
+
+FROM vesselbox AS default
