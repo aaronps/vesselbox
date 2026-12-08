@@ -24,8 +24,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
@@ -33,6 +35,8 @@ const (
 
 	// pid namespace handle kept by vesselbox-init (TENANT_NS_PID_FD)
 	tenantPIDNamespace = "/proc/1/fd/101"
+
+	capSysPtrace = 19
 )
 
 // capability sets handed to containers.
@@ -65,6 +69,8 @@ var valueOptions = []string{
 var (
 	errNoProcess      = errors.New("process: missing or not a JSON object")
 	errNoCapabilities = errors.New("no capabilities in the spec")
+
+	errJoiningPIDNamespace = errors.New("--pid=host, --pid=container requires CAP_SYS_PTRACE")
 )
 
 type specKind int
@@ -80,14 +86,12 @@ func runRunc() {
 		case "create", "run":
 			bundle, ok := findOptionValue(os.Args, "--bundle")
 			if !ok {
-				fmt.Fprintf(os.Stderr, "%s: %s without --bundle\n", prog, command)
-				os.Exit(1)
+				die(fmt.Errorf("%s without --bundle", command))
 			}
 
 			spec := filepath.Join(bundle, "config.json")
 			if err := rewriteSpec(spec, configSpec); err != nil {
-				fmt.Fprintf(os.Stderr, "%s: %v\n", prog, err)
-				os.Exit(1)
+				die(err)
 			}
 
 		case "exec":
@@ -95,13 +99,11 @@ func runRunc() {
 			// do not currently handle
 			process, ok := findOptionValue(os.Args, "--process")
 			if !ok {
-				fmt.Fprintf(os.Stderr, "%s: exec requires --process\n", prog)
-				os.Exit(1)
+				die(errors.New("exec requires --process"))
 			}
 
 			if err := rewriteSpec(process, execSpec); err != nil {
-				fmt.Fprintf(os.Stderr, "%s: %v\n", prog, err)
-				os.Exit(1)
+				die(err)
 			}
 		}
 	}
@@ -114,6 +116,22 @@ func runRunc() {
 		fmt.Fprintf(os.Stderr, "%s: exec %s: %v\n", prog, runcPath, err)
 		os.Exit(127)
 	}
+}
+
+// die reports error like runc does.
+func die(err error) {
+	if path, ok := findOptionValue(os.Args, "--log"); ok {
+		line, _ := encode(map[string]any{
+			"level": "error",
+			"msg":   err.Error(),
+			"time":  time.Now().Format(time.RFC3339),
+		})
+
+		os.WriteFile(path, append(line, '\n'), 0o600)
+	}
+
+	fmt.Fprintf(os.Stderr, "%s: %v\n", prog, err)
+	os.Exit(1)
 }
 
 // finds the position of the runc subcommand, skipping the global options before it.
@@ -173,7 +191,9 @@ func rewriteSpec(path string, kind specKind) error {
 	}
 
 	if kind == configSpec {
-		rewritePIDNamespace(doc)
+		if err := rewritePIDNamespace(doc); err != nil {
+			return err
+		}
 	}
 
 	out, err := encode(doc)
@@ -211,30 +231,66 @@ func rewriteCapabilities(doc map[string]any, kind specKind) error {
 }
 
 // rewritePIDNamespace: when using --pid=host we give it the tenant's pid namespace.
-func rewritePIDNamespace(doc map[string]any) {
+func rewritePIDNamespace(doc map[string]any) error {
 	linux, ok := doc["linux"].(map[string]any)
 	if !ok {
-		return
+		return nil
 	}
 
 	namespaces, ok := linux["namespaces"].([]any)
 	if !ok {
-		return
+		return nil
 	}
 
 	for _, namespace := range namespaces {
 		entry, _ := namespace.(map[string]any)
-		
+
 		// in the unlikely event that the namespace is not map[string]any, the
 		// entry will be `nil` and indexing it will give us an empty string.
 		// this way we do not waste cycles checking that case.
 		if kind, _ := entry["type"].(string); kind == "pid" {
-			return
+			if path, _ := entry["path"].(string); path == "" {
+				return nil
+			}
+
+			return requirePtrace()
 		}
 	}
 
 	entry := map[string]any{"type": "pid", "path": tenantPIDNamespace}
 	linux["namespaces"] = append([]any{entry}, namespaces...)
+
+	return requirePtrace()
+}
+
+func requirePtrace() error {
+	if effectiveCapability(capSysPtrace) {
+		return nil
+	}
+
+	return errJoiningPIDNamespace
+}
+
+// effectiveCapability reports whether the capability is in this process's
+// effective set.
+func effectiveCapability(number int) bool {
+	status, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return false
+	}
+
+	for _, line := range strings.Split(string(status), "\n") {
+		value, ok := strings.CutPrefix(line, "CapEff:")
+		if !ok {
+			continue
+		}
+
+		mask, err := strconv.ParseUint(strings.TrimSpace(value), 16, 64)
+
+		return err == nil && mask&(1<<number) != 0
+	}
+
+	return false
 }
 
 // encode is json.Marshal without HTML escaping.
