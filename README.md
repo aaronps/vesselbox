@@ -103,9 +103,8 @@ Building environment images supports some customizations, check the Dockerfiles.
 
 `compose.yaml` has the examples.
 
-`vesselbox-service.yaml` defines the common `vesselbox` service, inherit from it
-or `vesselbox-from-dist` helper (mounts `./dist` on `/images`) for smaller
-service definitions. Set the `hostname` to the same name as your service:
+`vesselbox.yaml` defines the `vesselbox` service, inherit from it, and
+set the `hostname` to the same name as your service:
 
 Minimal `compose.yaml`:
 ```yaml
@@ -121,7 +120,7 @@ services:
     hostname: mybox
 
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
   
     environment:

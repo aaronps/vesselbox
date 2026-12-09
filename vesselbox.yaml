@@ -51,18 +51,6 @@ services:
       - "c 10:237 rwm"   # loop-control
       - "b 7:* rwm"      # all loop block devices
 
-  vesselbox-from-dist:
-    extends:
-      service: vesselbox
-
-    volumes:
-      - type: bind
-        source: ./dist
-        target: /images
-        read_only: true
-        bind:
-          create_host_path: false
-
   # dind version, requires netadmin and ptrace
   vesselbox-dind:
     extends:

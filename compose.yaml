@@ -40,7 +40,7 @@ services:
   dev:
     hostname: dev
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -97,7 +97,7 @@ services:
   ubuntu2204:
     hostname: ubuntu2204
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -118,7 +118,7 @@ services:
   ubuntu2404:
     hostname: ubuntu2404
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -139,7 +139,7 @@ services:
   ubuntu2604:
     hostname: ubuntu2604
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -161,7 +161,7 @@ services:
     hostname: debian13
 
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -183,7 +183,7 @@ services:
     hostname: debian12
 
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -205,7 +205,7 @@ services:
     hostname: rockylinux9
 
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -227,7 +227,7 @@ services:
     hostname: rockylinux10
 
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -249,7 +249,7 @@ services:
     hostname: almalinux10
 
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -271,7 +271,7 @@ services:
     hostname: alpine324
 
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
@@ -292,7 +292,7 @@ services:
     hostname: alpine325
 
     extends:
-      file: vesselbox-service.yaml
+      file: vesselbox.yaml
       service: vesselbox
 
     profiles:
