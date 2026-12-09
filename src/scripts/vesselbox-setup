@@ -13,29 +13,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-set -e
+set -eo pipefail
 
 VOLUME_DIR=/tenant
-COMMAND=
 
-# VESSELBOX_SETUP holds default options. Only options are accepted there: a
-# command must always be given on the command line, so every setup invocation is
-# explicit about what it is going to do.
-if [ -n "${VESSELBOX_SETUP:-}" ]; then
-    _cli_args=("$@")
-    set -f
-    # shellcheck disable=SC2086
-    set -- $VESSELBOX_SETUP
-    set +f
-    for _arg in "$@"; do
-        case $_arg in
-            -*) ;;
-            *) echo "VESSELBOX_SETUP: only options are allowed, got '$_arg'"; exit 1 ;;
-        esac
-    done
-    set -- "$@" "${_cli_args[@]}"
-    unset _cli_args _arg
-fi
+COMMAND=
+SOURCE_KIND=
+SOURCE=
+INSECURE=
+CLONE_ORIGIN=
+TARGET_EMPTY=1
+LOST_FOUND=
+
+die() {
+    echo "$*"
+    exit 1
+}
 
 usage() {
     echo "Usage: $(basename "$0") COMMAND [OPTIONS]"
@@ -55,243 +48,223 @@ usage() {
     echo "  --rootfs=PATH         Extract from a rootfs tarball"
     echo "  --clone-source=PATH   Sets the clone source"
     echo "  --insecure            Allow insecure registry connections"
-    echo "  --nopass              Do not configure sshd or the root password"
     echo "  --help                Show this help message"
     echo ""
     echo "Environment:"
     echo "  VESSELBOX_SETUP       Default options, space separated, options only, e.g."
-    echo "                        --nopass --registry=quay.io/aaa/bbb:123"
-    echo "  VESSELBOX_NOPASS      Same as --nopass when set"
-    echo "  VESSELBOX_PASSWORD    Root password, skips the interactive prompt"
+    echo "                        --insecure --registry=quay.io/aaa/bbb:123"
     echo "  VESSELBOX_DISK        Disk image file to mount for the tenant"
     echo ""
     echo "Examples:"
-    echo "  $(basename "$0") init --registry=myregistry.com/myimage:latest --nopass"
+    echo "  $(basename "$0") init --registry=myregistry.com/myimage:latest"
     echo "  $(basename "$0") reinit --rootfs=/path/to/rootfs.tar.gz"
     echo "  $(basename "$0") overwrite --image=/path/to/image.tar"
     echo "  $(basename "$0") clone --clone-source=/mnt"
     echo "  $(basename "$0") reclone --clone-source=/images/old.disk"
 }
 
-while [ $# -ge 1 ]; do case $1 in
-
-    --registry=*)
-        VESSELBOX_SRCTYPE=registry
-        VESSELBOX_SRC="${1#*=}"
-        shift
-        ;;
-
-    --image=*)
-        VESSELBOX_SRCTYPE=image
-        VESSELBOX_SRC="${1#*=}"
-        shift
-        ;;
-
-    --rootfs=*)
-        VESSELBOX_SRCTYPE=rootfs
-        VESSELBOX_SRC="${1#*=}"
-        shift
-        ;;
-
-    --clone-source=*)
-        VESSELBOX_SRCTYPE=clone
-        VESSELBOX_SRC="${1#*=}"
-        shift
-        ;;
-
-    --insecure)
-        VESSELBOX_CRANE_ARGS=--insecure
-        shift
-        ;;
-
-    --nopass)
-        VESSELBOX_NOPASS=1
-        shift
-        ;;
-
-    --help)
-        usage
-        exit 0
-        ;;
-
-    -*)
-        echo "Unknown option: $1 (options use --name=value)"
-        exit 1
-        ;;
-
-    clone|reclone)
-        VESSELBOX_NOPASS=1
-        # fallthrough
-        ;&
-
-    init|reinit|overwrite)
-        test -z "$COMMAND" || { echo "ERROR: Command already set, was $COMMAND now $1"; exit 1; }
-        COMMAND=$1
-        shift
-        ;;
-
-    *)
-        echo "Unknown command: $1"
-        echo "Expected: init, reinit, overwrite, clone or reclone"
-        exit 1
-        ;;
-
-esac done
-
-# initial tests to ensure config and arguments are ok
-pre_checks() {
-    test -e "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR does not exists"; exit 1; }
-    test -d "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR is not a directory"; exit 1; }
-
-    case "$COMMAND" in
-        "")
-            echo "Missing command: init, reinit, overwrite, clone or reclone"
-            exit 1
-            ;;
-        init|reinit|overwrite)
-            [[ "${VESSELBOX_SRCTYPE:-}" =~ ^(registry|image|rootfs)$ && -n "${VESSELBOX_SRC:-}" ]] || {
-                echo "Source not set: use --registry=URL, --image=PATH, --rootfs=PATH"
-                exit 1
-            }
-            ;;
-        clone|reclone)
-            [[ "${VESSELBOX_SRCTYPE}" == "clone" && -n "${VESSELBOX_SRC:-}" ]] || {
-                echo "Clone source not set, use --clone-source=PATH"
-                exit 1
-            }
-            ;;
-        *)
-            echo "Internal error: unknown command $COMMAND"
-            exit 1
-            ;;
-    esac
-}
-
-config_ssh() {
-    echo "Configuring ssh to allow root login"
-    mkdir -p "$VOLUME_DIR/etc/ssh/sshd_config.d"
-    echo "PermitRootLogin yes" > "$VOLUME_DIR/etc/ssh/sshd_config.d/vesselbox.conf"
-}
-
-setup_root_password() {
-    if [ -n "${VESSELBOX_PASSWORD:-}" ]; then
-        echo "Setting root password from environment variable"
-        echo "root:$VESSELBOX_PASSWORD" | chpasswd -R "$VOLUME_DIR" || { echo "Root password update failed"; exit 1; }
-        return
-    fi
-
-    echo "Setting root password"
-
-    while true; do
-        PASS1=""
-        PASS2=""
-
-        while [ -z "$PASS1" ]; do
-            read -s -p "Enter root password: " PASS1
-            echo ""
-            test -n "$PASS1" || echo "Password cannot be empty"
-        done
-
-        while [ -z "$PASS2" ]; do
-            read -s -p "Verify root password: " PASS2
-            echo ""
-            test -n "$PASS2" || echo "Password cannot be empty"
-        done
-
-        [ "$PASS1" = "$PASS2" ] && break
-        echo "Passwords do not match, try again"
+# P0 — defaults merge: VESSELBOX_SETUP holds options only, the command always
+# comes from the command line
+if [ -n "${VESSELBOX_SETUP:-}" ]; then
+    _cli_args=("$@")
+    set -f
+    # shellcheck disable=SC2086
+    set -- $VESSELBOX_SETUP
+    set +f
+    for _arg in "$@"; do
+        case $_arg in
+            -*) ;;
+            *) die "VESSELBOX_SETUP holds options only, got '$_arg'; the command must come from the command line" ;;
+        esac
     done
-
-    echo "root:$PASS1" | chpasswd -R "$VOLUME_DIR" || { echo "Root password update failed"; exit 1; }
-}
-
-pre_checks
-
-[ -z "$VESSELBOX_DISK" ] || {
-    echo "Mounting tenant disk..."
-    /usr/local/sbin/vesselbox-disk.sh "$VESSELBOX_DISK" "$VOLUME_DIR"
-}
-
-if [ "$VESSELBOX_SRCTYPE" = clone ]; then
-    if [ -d "$VESSELBOX_SRC" ]; then
-        :
-    elif [ -f "$VESSELBOX_SRC" ]; then
-        echo "Mounting clone source disk..."
-        /usr/local/sbin/vesselbox-disk.sh "$VESSELBOX_SRC" /mnt
-        VESSELBOX_SRC=/mnt
-    else
-        echo "Clone source \"$VESSELBOX_SRC\" is neither a directory nor a disk image"
-        exit 1
-    fi
-
-    [ -z "$(find "$VESSELBOX_SRC" -maxdepth 0 -empty)" ] || {
-        echo "Clone source is empty, nothing to do"
-        exit 1
-    }
+    set -- "$@" "${_cli_args[@]}"
+    unset _cli_args _arg
 fi
 
-VOLUME_HAS_DATA=$(find "$VOLUME_DIR" -mindepth 1 -maxdepth 1)
+# P1 — parse & intent selection
+while [ $# -ge 1 ]; do
+    case $1 in
 
-# if only contains lost+found, delete it and be done with it
-if [ "$VOLUME_HAS_DATA" = "$VOLUME_DIR/lost+found" ]; then
-    rm -rf "$VOLUME_DIR/lost+found"
-    VOLUME_HAS_DATA=
-fi
+        # a second source occurrence is an ambiguity error, never an override
+        --registry=*|--image=*|--rootfs=*|--clone-source=*)
+            [ -z "$SOURCE_KIND" ] || die "Incompatible arguments ('$COMMAND' and '$1')"
+            case $1 in
+                --registry=*)     SOURCE_KIND=registry ;;
+                --image=*)        SOURCE_KIND=image ;;
+                --rootfs=*)       SOURCE_KIND=rootfs ;;
+                --clone-source=*) SOURCE_KIND=clone ;;
+            esac
+            SOURCE="${1#*=}"
+            ;;
 
-[[ "$VOLUME_HAS_DATA" ]] && case "$COMMAND" in
-    init)
-        echo "Tenant at $VOLUME_DIR has data, use 'reinit' command to delete data or 'overwrite' to just extract over it."
-        exit 1
+        --insecure)
+            INSECURE=1
+            ;;
+
+        --help)
+            usage
+            exit 0
+            ;;
+
+        init|reinit|overwrite|clone|reclone)
+            [ -z "$COMMAND" ] || die "Multiple commands given ('$COMMAND' and '$1')"
+            COMMAND=$1
+            ;;
+
+        *)
+            die "Unknown argument: $1; use vesselbox-setup --help"
+            ;;
+
+    esac
+    shift
+done
+
+[ -n "$COMMAND" ] || die "Missing command. use vesselbox-setup --help"
+
+case $COMMAND in
+    init|reinit|overwrite)
+        case $SOURCE_KIND in
+            registry|image|rootfs) ;;
+            *) die "$COMMAND requires a source: --registry=URL, --image=PATH or --rootfs=PATH; use vesselbox-setup --help" ;;
+        esac
         ;;
-
-    clone)
-        echo "Tenant at $VOLUME_DIR has data, use 'reclone' command to delete data first."
-        exit 1
-        ;;
-
-    reinit|reclone)
-        echo "Deleting old tenant data..."
-        find "$VOLUME_DIR" -mindepth 1 -delete
-        echo "Deleting old tenant data... Done."
-        ;;
-
-    overwrite)
-        echo "WARNING: Base image will be extracted over old data, bad things may happen later."
+    clone|reclone)
+        [ "$SOURCE_KIND" = clone ] || die "$COMMAND requires --clone-source=PATH; use vesselbox-setup --help"
         ;;
 esac
 
-case $VESSELBOX_SRCTYPE in
-    registry)
-        echo "Pulling and extracting $VESSELBOX_SRC"
-        # shellcheck disable=SC2086
-        crane export ${VESSELBOX_CRANE_ARGS:-} "$VESSELBOX_SRC" - | tar -xC "$VOLUME_DIR"
-        ;;
-    image)
-        echo "Extracting $VESSELBOX_SRC"
-        crane export - - < "$VESSELBOX_SRC" | tar -xC "$VOLUME_DIR"
-        ;;
-    rootfs)
-        echo "Extracting $VESSELBOX_SRC"
-        tar -xC "$VOLUME_DIR" -f "$VESSELBOX_SRC"
+# P2 — static validation
+[ -n "$SOURCE" ] || die "Empty value for --$SOURCE_KIND; use vesselbox-setup --help"
+
+# P3 — storage resolution (first side effects)
+if [ -n "$VESSELBOX_DISK" ]; then
+    echo "Mounting tenant disk $VESSELBOX_DISK..."
+    /usr/local/sbin/vesselbox-disk.sh "$VESSELBOX_DISK" "$VOLUME_DIR" || die "Failed to mount tenant disk $VESSELBOX_DISK at $VOLUME_DIR"
+fi
+
+if [ "$SOURCE_KIND" = clone ]; then
+    CLONE_ORIGIN=$SOURCE
+    if [ -d "$SOURCE" ]; then
+        : # a directory is ok
+    elif [ -f "$SOURCE" ]; then
+        echo "Mounting clone source disk $SOURCE..."
+        /usr/local/sbin/vesselbox-disk.sh "$SOURCE" /mnt || die "Failed to mount clone source disk $SOURCE at /mnt"
+        SOURCE=/mnt
+    else
+        die "Clone source $CLONE_ORIGIN is not a valid source form, expected a directory or a disk image file"
+    fi
+fi
+
+# P4 — state validation: nothing is destroyed before every check here passes
+[ -d "$VOLUME_DIR" ] || die "Storage $VOLUME_DIR is missing or not a directory"
+
+TARGET_ENTRIES=$(find "$VOLUME_DIR" -mindepth 1 -maxdepth 1) || die "Cannot inspect $VOLUME_DIR"
+# newly formatted storage counts as empty; a lone lost+found is only noted
+# here, its removal happens in P6
+if [ -z "$TARGET_ENTRIES" ]; then
+    :
+elif [ "$TARGET_ENTRIES" = "$VOLUME_DIR/lost+found" ]; then
+    LOST_FOUND=1
+else
+    TARGET_EMPTY=
+fi
+
+case $COMMAND in
+    init)
+        [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; use reinit to wipe and init, or overwrite to extract over it"
         ;;
     clone)
-        echo "Cloning $VESSELBOX_SRC"
-        SPACE_NEEDED=$(du -skx "$VESSELBOX_SRC" | cut -f1)
-        SPACE_AVAILABLE=$(df -P -k "$VOLUME_DIR" | awk 'NR==2 {print $4}')
-
-        if [ "$SPACE_NEEDED" -gt "$SPACE_AVAILABLE" ]; then
-            echo "Not enough space on $VOLUME_DIR: need ${SPACE_NEEDED}K, available ${SPACE_AVAILABLE}K"
-            exit 1
-        fi
-
-        cp -axT "$VESSELBOX_SRC" "$VOLUME_DIR"
+        [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; use reclone to wipe and clone"
         ;;
-    
+    overwrite)
+        echo "WARNING: extracting over existing data, mixed content can produce a broken environment"
+        ;;
+esac
+
+# the tool validates only existence, form and non-emptiness; whether the
+# source is inactive is the operator's responsibility
+case $SOURCE_KIND in
+    image|rootfs)
+        [ -e "$SOURCE" ] || die "Fill source $SOURCE does not exist"
+        ;;
+esac
+
+if [ "$SOURCE_KIND" = clone ]; then
+    if [ -n "$(find "$SOURCE" -maxdepth 0 -empty)" ]; then
+        die "Clone source $SOURCE is empty, nothing to duplicate"
+    fi
+
+    tenant_real=$(realpath "$VOLUME_DIR") || die "Cannot resolve $VOLUME_DIR"
+    origin_real=$(realpath "$CLONE_ORIGIN") || die "Cannot resolve $CLONE_ORIGIN"
+    if [ "$origin_real" = "$tenant_real" ] \
+        || [[ "$origin_real" == "$tenant_real"/* ]] \
+        || [[ "$tenant_real" == "$origin_real"/* ]]; then
+        die "Clone source $CLONE_ORIGIN is or overlaps the target $VOLUME_DIR"
+    fi
+    # realpath prefix matching cannot see an image file used as both the
+    # target and the source disk
+    if [ -n "$VESSELBOX_DISK" ] && [ -f "$CLONE_ORIGIN" ]; then
+        disk_real=$(realpath "$VESSELBOX_DISK") || die "Cannot resolve $VESSELBOX_DISK"
+        if [ "$disk_real" = "$origin_real" ]; then
+            die "Clone source $CLONE_ORIGIN is the tenant disk image $VESSELBOX_DISK"
+        fi
+    fi
+
+    # check if there is enough space
+    SPACE_NEEDED=$(du -skx "$SOURCE" | cut -f1) || die "Cannot measure the size of $SOURCE"
+    SPACE_AVAILABLE=$(df -P -k "$VOLUME_DIR" | awk 'NR==2 {print $4}') || die "Cannot measure free space on $VOLUME_DIR"
+    [ -n "$SPACE_AVAILABLE" ] || die "Cannot measure free space on $VOLUME_DIR"
+    if [ "$SPACE_NEEDED" -gt "$SPACE_AVAILABLE" ]; then
+        die "Not enough space on $VOLUME_DIR: need ${SPACE_NEEDED}K, available ${SPACE_AVAILABLE}K"
+    fi
+fi
+
+# P5 — delete tenant data if needed
+if [ -z "$TARGET_EMPTY" ] || [ -n "$LOST_FOUND" ]; then
+    case $COMMAND in
+        reinit|reclone)
+            echo "Deleting existing tenant data..."
+            find "$VOLUME_DIR" -mindepth 1 -delete || die "Failed to delete existing data in $VOLUME_DIR; run $COMMAND again to retry"
+            echo "Deleting existing tenant data... Done."
+            ;;
+        overwrite)
+            ;;
+        # the remaining is the LOST_FOUND case
+        *)
+            find "$VOLUME_DIR" -mindepth 1 -delete || die "Failed to remove $VOLUME_DIR/lost+found"
+            ;;
+
+    esac
+fi
+
+# P6 — provisioning
+
+CRANE_ARGS=()
+if [ -n "$INSECURE" ]; then
+    CRANE_ARGS+=(--insecure)
+fi
+
+case $SOURCE_KIND in
+    registry)
+        echo "Pulling and extracting $SOURCE"
+        crane export "${CRANE_ARGS[@]}" "$SOURCE" - | tar -xC "$VOLUME_DIR" \
+            || die "Provisioning failed; environment incomplete; run reinit to reset and retry"
+        ;;
+    image)
+        echo "Extracting $SOURCE"
+        crane export - - < "$SOURCE" | tar -xC "$VOLUME_DIR" \
+            || die "Provisioning failed; environment incomplete; run reinit to reset and retry"
+        ;;
+    rootfs)
+        echo "Extracting $SOURCE"
+        tar -xC "$VOLUME_DIR" -f "$SOURCE" \
+            || die "Provisioning failed; environment incomplete; run reinit to reset and retry"
+        ;;
+    clone)
+        echo "Cloning $SOURCE into $VOLUME_DIR"
+        cp -axT "$SOURCE" "$VOLUME_DIR" \
+            || die "Provisioning failed; environment incomplete; run reclone to reset and retry"
+        ;;
 esac
 
 echo "Done."
-
-if [ -z "${VESSELBOX_NOPASS:-}" ]; then
-    config_ssh
-    setup_root_password
-fi

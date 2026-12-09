@@ -19,7 +19,7 @@ services:
 
     environment:
       # options for vesselbox-setup, the command goes on the command line
-      - VESSELBOX_SETUP=--nopass --registry=${REGISTRY-docker.io}/library/nginx:alpine
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/library/nginx:alpine
 
     # use ONLY command here: write the image entrypoint + cmd
     command: /docker-entrypoint.sh nginx -g "daemon off;"
@@ -43,7 +43,7 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--nopass --registry=${REGISTRY-docker.io}/library/postgres:19
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/library/postgres:19
       # the postgres image needs some special `ENV` values
       - PG_MAJOR=19
       - PGDATA=/var/lib/postgresql/19/docker
@@ -72,7 +72,7 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--nopass --registry=${REGISTRY-docker.io}/valkey/valkey:9.2.1
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/valkey/valkey:9.2.1
 
     # valkey has a WORKDIR /data and we have to emulate it here
     command:
@@ -99,7 +99,7 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--nopass --registry=${REGISTRY-docker.io}/gitea/gitea:28.4.0
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/gitea/gitea:28.4.0
       # the gitea image needs some special `ENV` values
       - USER=git
       - GITEA_CUSTOM=/data/gitea
@@ -133,7 +133,7 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--nopass --registry=${REGISTRY-docker.io}/codercom/code-server:4.146.0
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/codercom/code-server:4.146.0
       # code-server image needs some special `ENV` values too
 
       - LANG=en_US.UTF-8
@@ -168,7 +168,7 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--nopass --registry=${REGISTRY-ghcr.io}/openhands/agent-canvas:1.48.0
+      - VESSELBOX_SETUP=--registry=${REGISTRY-ghcr.io}/openhands/agent-canvas:1.48.0
 
       # openhands image needs some special `ENV` values too
 

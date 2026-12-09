@@ -81,8 +81,6 @@ while [ $# -ge 1 ]; do case $1 in
         echo "  --restart   create the container with --restart always"
         echo "  --help      show this help message"
         echo ""
-        echo "The root password is set interactively on volume initialization."
-        echo ""
         echo "If you need to forward more ports after creation, stop the environment"
         echo "then re-run $(basename $0) with the same arguments, adding the new forwarded ports."
         exit 0
@@ -139,7 +137,7 @@ fi
 # --- initialize the volume ---
 
 if [ -n "$RUN_INIT" ]; then
-    docker run --rm -it \
+    docker run --rm \
         --cap-add SYS_ADMIN \
         --security-opt "seccomp=$SECCOMP" \
         --read-only \

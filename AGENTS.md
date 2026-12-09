@@ -18,7 +18,7 @@ there; users connect over SSH and use it like a real server.
   `VESSELBOX_SIGNAL` is the signal the supervisor sends to the tenant's PID 1
   (default `SIGTERM`; e.g. `SIGRTMIN+3` for systemd).
 - `src/scripts/vesselbox-setup` — fills `/tenant` from any of the supported
-  sources; sets the root password.
+  sources.
 - `src/scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/tenant` through
   a loop device in the bootstrap.
 - `src/scripts/vesselbox-tenant` — enter the tenant from the bootstrap with only
@@ -105,7 +105,6 @@ To move a tenant volume to a different volume or disk image:
   `vesselbox-dapiproxy` listens on `/run/vesselbox-docker.sock`, which is what
   gets bind mounted at `/tenant/run/docker.sock`. The proxy handles modifications
   between the tenant view and the docker view.
-- When reinitializing volumes set the VESSELBOX_PASSWORD environment variable, without it the operation will ask interactively for it and fail.
 
 ## Style
 

@@ -202,8 +202,7 @@ services:
 
 ### Using docker
 
-Use `scripts/create-vesselbox.sh` to create an environment, the initial root
-password will be asked on creation.
+Use `scripts/create-vesselbox.sh` to create an environment:
 ```sh
 scripts/create-vesselbox.sh mybox dist/ubuntu24.04.docker.tar --port 2222:22 --systemd --restart
 ```
@@ -242,8 +241,6 @@ want to modify the docker socket group/permissions.
 - [ ] vesselbox-setup: read the image's OCI config (env, workdir, user, entrypoint+cmd, VOLUME dirs), store it as the volume's default command; maybe a script setting env vars, mkdir volumes and running entrypoint+cmd on workdir.
 - [ ] when entering the admin environment, the prompt should have some kind of information detailing this, sometimes the prompt of the admin and the tenant is undistinguisable, just a little bit of QOL.
 - [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
-- [ ] now not using pivot_root, seccomp needs review
-- [ ] remove the PermitRootLogin from vesselbox-setup, is a remnant of an old version
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
       vesselbox-setup and other subcommands.
 - [ ] nvidia gpu
