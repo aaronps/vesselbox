@@ -16,14 +16,19 @@
 set -eo pipefail
 
 VOLUME_DIR=/tenant
+CONFIG_DIR=/config
 
 COMMAND=
 SOURCE_KIND=
 SOURCE=
 INSECURE=
+RESEED=
 CLONE_ORIGIN=
 TARGET_EMPTY=1
 LOST_FOUND=
+CONFIG_ENTRIES=
+
+SEED_DIR="$VOLUME_DIR/var/lib/cloud/seed/nocloud"
 
 die() {
     echo "$*"
@@ -48,6 +53,7 @@ usage() {
     echo "  --rootfs=PATH         Extract from a rootfs tarball"
     echo "  --clone-source=PATH   Sets the clone source"
     echo "  --insecure            Allow insecure registry connections"
+    echo "  --reseed              Reseed a duplicate from /config"
     echo "  --help                Show this help message"
     echo ""
     echo "Environment:"
@@ -99,6 +105,10 @@ while [ $# -ge 1 ]; do
 
         --insecure)
             INSECURE=1
+            ;;
+
+        --reseed)
+            RESEED=1
             ;;
 
         --help)
@@ -219,6 +229,37 @@ if [ "$SOURCE_KIND" = clone ]; then
     fi
 fi
 
+# P4.7 — config location, read-only: nothing has been destroyed yet
+if [ -e "$CONFIG_DIR" ] && [ ! -d "$CONFIG_DIR" ]; then
+    die "Config location $CONFIG_DIR is not a directory; mount the payload as a folder"
+fi
+
+if [ -d "$CONFIG_DIR" ]; then
+    CONFIG_ENTRIES=$(find "$CONFIG_DIR" -mindepth 1 -maxdepth 1) || die "Cannot inspect $CONFIG_DIR; make it readable and run again"
+fi
+
+# intent selects the mode; an absent location delivers nothing, while a reseed
+# always clears the seed because that is what the option promises
+PAYLOAD=none
+case $COMMAND in
+    init|reinit)
+        [ -d "$CONFIG_DIR" ] && PAYLOAD=install
+        ;;
+    clone|reclone)
+        [ -z "$RESEED" ] || PAYLOAD=reseed
+        ;;
+esac
+
+# only entries are looked at, never names or contents
+if [ "$PAYLOAD" != none ] && [ -n "$CONFIG_ENTRIES" ]; then
+    _entries=$(find "$CONFIG_DIR" -mindepth 1) || die "Cannot inspect $CONFIG_DIR; make it readable and run again"
+    while IFS= read -r _entry; do
+        [ -r "$_entry" ] \
+            || die "Config location entry $_entry is not readable; make it readable and run again"
+    done <<< "$_entries"
+    unset _entry _entries
+fi
+
 # P5 — delete tenant data if needed
 if [ -z "$TARGET_EMPTY" ] || [ -n "$LOST_FOUND" ]; then
     case $COMMAND in
@@ -264,6 +305,28 @@ case $SOURCE_KIND in
         echo "Cloning $SOURCE into $VOLUME_DIR"
         cp -axT "$SOURCE" "$VOLUME_DIR" \
             || die "Provisioning failed; environment incomplete; run reclone to reset and retry"
+        ;;
+esac
+
+# P6.5 — payload install
+case $PAYLOAD in
+    install)
+        mkdir -p "$SEED_DIR" \
+            || die "Payload delivery failed; environment incomplete; run reinit to reset and retry"
+        cp -a "$CONFIG_DIR/." "$SEED_DIR/" \
+            || die "Payload delivery failed; environment incomplete; run reinit to reset and retry"
+        ;;
+    reseed)
+        if [ -d "$SEED_DIR" ]; then
+            find "$SEED_DIR" -mindepth 1 -delete \
+                || die "Payload delivery failed; environment incomplete; run reclone to reset and retry"
+        fi
+        mkdir -p "$SEED_DIR" \
+            || die "Payload delivery failed; environment incomplete; run reclone to reset and retry"
+        if [ -d "$CONFIG_DIR" ]; then
+            cp -a "$CONFIG_DIR/." "$SEED_DIR/" \
+                || die "Payload delivery failed; environment incomplete; run reclone to reset and retry"
+        fi
         ;;
 esac
 

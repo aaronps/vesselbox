@@ -38,9 +38,18 @@ RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-${C
 RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y systemd systemd-sysv dbus openssh-server less  \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y systemd systemd-sysv dbus openssh-server less cloud-init \
+ && systemctl enable cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service \
+ && systemctl is-enabled cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service >/dev/null \
+ && mkdir -p /var/lib/cloud/seed/nocloud \
  && rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id \
  && : > /etc/machine-id
+
+COPY <<EOF /etc/cloud/cloud.cfg.d/99-vesselbox.cfg
+datasource_list: [ NoCloud, None ]
+network: { config: disabled }
+preserve_hostname: true
+EOF
 
 # as ubuntu 24.04 doesn't have sshd-keygen.service unit, we take this from debian 13, modified to run when needed.
 COPY <<EOF /etc/systemd/system/sshd-keygen.service

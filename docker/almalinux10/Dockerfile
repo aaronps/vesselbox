@@ -35,8 +35,17 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE
     dnf -y --setopt=keepcache=1 update
 
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
-    dnf -y --setopt=keepcache=1 install openssh-server openssh-clients coreutils-common \
+    dnf -y --setopt=keepcache=1 install openssh-server openssh-clients coreutils-common cloud-init \
+ && systemctl enable cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service \
+ && systemctl is-enabled cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service >/dev/null \
+ && mkdir -p /var/lib/cloud/seed/nocloud \
  && : > /etc/machine-id
+
+COPY <<EOF /etc/cloud/cloud.cfg.d/99-vesselbox.cfg
+datasource_list: [ NoCloud, None ]
+network: { config: disabled }
+preserve_hostname: true
+EOF
 
 # needed for running vesselboxes attached to stdin
 COPY <<EOF /etc/systemd/system/console-getty.service.d/vesselbox-console.conf

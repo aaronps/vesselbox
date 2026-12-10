@@ -69,7 +69,7 @@ COPY --from=c-builder --chmod=500 /src/build/ /usr/local/sbin/
 
 COPY --chmod=500 src/scripts/ /usr/local/sbin/
 
-RUN mkdir /tenant
+RUN mkdir /tenant /config
 
 ENTRYPOINT [ "entrypoint.sh" ]
 

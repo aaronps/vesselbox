@@ -177,7 +177,16 @@ prepare_volume() {
     mount --make-shared $VOLUME_DIR
 
     cp /etc/hostname $VOLUME_DIR/etc/hostname
-    
+
+    # copy cloud-init only if the folder exists
+    if [ -d "$VOLUME_DIR/var/lib/cloud/seed/nocloud" ]; then
+        local tenant_hostname
+        tenant_hostname=$(cat /etc/hostname)
+        printf 'instance-id: %s\nlocal-hostname: %s\n' \
+            "$tenant_hostname" "$tenant_hostname" \
+            > "$VOLUME_DIR/var/lib/cloud/seed/nocloud/meta-data"
+    fi
+
     merge_resolv
 
     merge_hosts

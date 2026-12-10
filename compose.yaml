@@ -83,6 +83,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ./dev-cloud-init.yaml
+        target: /config/user-data
+        read_only: true
+        bind:
+          create_host_path: false
 
     # deploy:
     #   resources:

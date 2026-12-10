@@ -1,0 +1,18 @@
+#cloud-config
+
+apt:
+  preserve_sources_list: true
+
+users:
+  - name: root
+    # root
+    hashed_passwd: $6$Xj0opslAu7RO7Ctp$2w777yH9MJ8FsHoJHr8iuFLgilaXe22b2DE9t9xyza6pd6UdqMZWKPvvSzHAej3bUGxnJZD0qc9ONXIqRi.Vq/
+    lock_passwd: false
+
+  - name: vssbox
+    # for the lazy:
+    plain_text_passwd: vssbox
+    lock_passwd: false
+    shell: /bin/bash
+    groups: sudo
+    sudo: ALL=(ALL) NOPASSWD:ALL

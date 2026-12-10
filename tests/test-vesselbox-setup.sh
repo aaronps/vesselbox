@@ -33,6 +33,7 @@ mkdir -p "$WORK/bin" "$WORK/bin2" "$WORK/fixture" "$WORK/empty-src" "$WORK/mnt"
 
 # --- test copy of the script: redirect /tenant, the disk helper and /mnt ---
 sed -e "s|VOLUME_DIR=/tenant|VOLUME_DIR=$TENANT|" \
+    -e "s|CONFIG_DIR=/config|CONFIG_DIR=$WORK/config|" \
     -e "s|/usr/local/sbin/vesselbox-disk.sh|$WORK/bin/vesselbox-disk.sh|" \
     -e "s|/mnt|$WORK/mnt|g" \
     "$SRC_SCRIPT" > "$SCRIPT"
