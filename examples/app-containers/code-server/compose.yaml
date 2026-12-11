@@ -1,0 +1,35 @@
+volumes:
+  code-server:
+
+services:
+  code-server:
+    hostname: code-server
+    
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+
+    network_mode: bridge
+
+    environment:
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/codercom/code-server:4.146.0
+      # code-server image needs some special `ENV` values too
+
+      - LANG=en_US.UTF-8
+      - ENTRYPOINTD=/entrypoint.d
+      - HOME=/home/coder
+      # demo password, the image writes it into ~/.config/code-server/config.yaml
+      - PASSWORD=vesselbox
+
+    # code-server has a WORKDIR /home/coder and we have to emulate it here
+    # also, it wants to run as `coder` user
+    command:
+      - /bin/sh
+      - -c
+      - cd /home/coder && exec setpriv --reuid=coder --regid=coder --init-groups /usr/bin/entrypoint.sh --bind-addr 0.0.0.0:8080 .
+
+    # ports:
+    #   - 8080:8080
+
+    volumes:
+      - code-server:/tenant
