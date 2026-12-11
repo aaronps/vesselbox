@@ -9,7 +9,7 @@ services:
       - /tmp
 
     security_opt:
-      - seccomp=./seccomp/vesselbox.json
+      - seccomp=vesselbox.json
 
     cap_add:
       - SYS_ADMIN

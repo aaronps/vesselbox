@@ -25,7 +25,11 @@ there; users connect over SSH and use it like a real server.
   the tenant's own capabilities.
 - `scripts/create-vesselbox.sh` — host-side helper to create an environment with
   plain docker.
-- `seccomp/vesselbox.json` — required seccomp profile.
+- `vesselbox.yaml` — base `vesselbox` service template.
+- `vesselbox.json` — required seccomp profile; provenance and changes in
+  `SECCOMP.md`.
+- `dev-cloud-init.yaml` — development cloud-init payload mounted at
+  `/config/user-data`.
 - `compose.yaml` — `dev` service used for development, bind-mounts scripts for
   fast iterations. Per-distro services; ports are not published by default.
 - `compose.registry.yaml` — shared local `registry` (zot) on port 5000.
