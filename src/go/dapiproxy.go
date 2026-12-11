@@ -21,14 +21,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"os"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -48,25 +46,37 @@ type mapper struct {
 
 // turns a tenant path into the path dockerd sees.
 func (m mapper) tenantPathToHost(p string) (string, error) {
-	// empty and relative sources are anonymous volumes or named volumes.
-	if p == "" || !path.IsAbs(p) {
+	// an empty source is an anonymous volume and a bare name is a named
+	// volume; neither denotes a path, so neither touches the filesystem.
+	if p == "" || isVolumeIdentifier(p) {
 		return p, nil
 	}
 
-	// clients resolve this before sending, but malicious clients may not, forbid relative moves.
-	for _, element := range strings.Split(p, "/") {
-		if element == ".." {
-			return "", fmt.Errorf("path %q is not allowed", p)
+	return m.resolveSource(p)
+}
+
+// isVolumeIdentifier reports whether s is docker's named-volume form: no
+// slash, starting alphanumeric. Every other non-absolute source is a path.
+func isVolumeIdentifier(s string) bool {
+	if s == "" {
+		return false
+	}
+
+	for i, char := range s {
+		switch {
+		case char >= 'a' && char <= 'z',
+			char >= 'A' && char <= 'Z',
+			char >= '0' && char <= '9':
+
+		case i > 0 && (char == '_' || char == '.' || char == '-'):
+			// allowed after the first character
+
+		default:
+			return false
 		}
 	}
 
-	// protect agains malicious or unvoluntary escape from tenant
-	joined := path.Join(m.root, path.Clean(p))
-	if joined != m.root && !strings.HasPrefix(joined, m.root+"/") {
-		return "", fmt.Errorf("mount source %q escapes %s", p, m.root)
-	}
-
-	return joined, nil
+	return true
 }
 
 // turns a path dockerd reports back into the path tenant sees.
@@ -261,6 +271,7 @@ func (p *dockerProxy) handleContainersCreate(w http.ResponseWriter, r *http.Requ
 
 	rewritten, err := p.mapper.remapContainersCreateRequest(body)
 	if err != nil {
+		logRefusal(err)
 		http.Error(w, "vesselbox-dapiproxy: "+err.Error(), http.StatusBadRequest)
 		return
 	}
