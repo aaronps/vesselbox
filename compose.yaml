@@ -32,43 +32,17 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
+      # - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.24 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: dev
-        target: /tenant
-      - type: bind
-        source: ./src/scripts/entrypoint.sh
-        target: /usr/local/sbin/entrypoint.sh
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ./src/scripts/vesselbox-setup
-        target: /usr/local/sbin/vesselbox-setup
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ./src/scripts/vesselbox-disk.sh
-        target: /usr/local/sbin/vesselbox-disk.sh
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ./src/scripts/vesselbox-tenant
-        target: /usr/local/sbin/vesselbox-tenant
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ./dev-cloud-init.yaml
-        target: /config/user-data
-        read_only: true
-        bind:
-          create_host_path: false
+      - dev:/tenant
+      - ./src/scripts/entrypoint.sh:/usr/local/sbin/entrypoint.sh:ro
+      - ./src/scripts/vesselbox-setup:/usr/local/sbin/vesselbox-setup:ro
+      - ./src/scripts/vesselbox-disk.sh:/usr/local/sbin/vesselbox-disk.sh:ro
+      - ./src/scripts/vesselbox-tenant:/usr/local/sbin/vesselbox-tenant:ro
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
     # deploy:
     #   resources:
@@ -99,9 +73,7 @@ services:
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: ubuntu2204
-        target: /tenant
+      - ubuntu2204:/tenant
 
   ubuntu2404:
     hostname: ubuntu2404
@@ -120,9 +92,7 @@ services:
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: ubuntu2404
-        target: /tenant
+      - ubuntu2404:/tenant
 
   ubuntu2604:
     hostname: ubuntu2604
@@ -141,9 +111,7 @@ services:
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: ubuntu2604
-        target: /tenant
+      - ubuntu2604:/tenant
 
   debian13:
     hostname: debian13
@@ -162,9 +130,7 @@ services:
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: debian13
-        target: /tenant
+      - debian13:/tenant
 
   debian12:
     hostname: debian12
@@ -183,9 +149,7 @@ services:
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: debian12
-        target: /tenant
+      - debian12:/tenant
 
   rockylinux9:
     hostname: rockylinux9
@@ -204,9 +168,7 @@ services:
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: rockylinux9
-        target: /tenant
+      - rockylinux9:/tenant
 
   rockylinux10:
     hostname: rockylinux10
@@ -225,9 +187,7 @@ services:
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: rockylinux10
-        target: /tenant
+      - rockylinux10:/tenant
 
   almalinux10:
     hostname: almalinux10
@@ -246,9 +206,7 @@ services:
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
-      - type: volume
-        source: almalinux10
-        target: /tenant
+      - almalinux10:/tenant
 
   alpine324:
     hostname: alpine324
@@ -266,9 +224,7 @@ services:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.24 --insecure
 
     volumes:
-      - type: volume
-        source: alpine324
-        target: /tenant
+      - alpine324:/tenant
 
   alpine325:
     hostname: alpine325
@@ -286,6 +242,4 @@ services:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.25 --insecure
 
     volumes:
-      - type: volume
-        source: alpine325
-        target: /tenant
+      - alpine325:/tenant
