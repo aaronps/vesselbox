@@ -239,7 +239,6 @@ want to modify the docker socket group/permissions.
 - [ ] dind: review how symlink inside the tenant are processed on the apiproxy.
 - [ ] maybe is time to move the Dockerfiles shared files somewhere shared, like "drop-ins".
 - [ ] vesselbox-setup: read the image's OCI config (env, workdir, user, entrypoint+cmd, VOLUME dirs), store it as the volume's default command; maybe a script setting env vars, mkdir volumes and running entrypoint+cmd on workdir.
-- [ ] when entering the admin environment, the prompt should have some kind of information detailing this, sometimes the prompt of the admin and the tenant is undistinguisable, just a little bit of QOL.
 - [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
 - [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
       vesselbox-setup and other subcommands.

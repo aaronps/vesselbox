@@ -69,6 +69,17 @@ COPY --from=c-builder --chmod=500 /src/build/ /usr/local/sbin/
 
 COPY --chmod=500 src/scripts/ /usr/local/sbin/
 
+COPY <<'EOF' /etc/bash/99-vesselbox.sh
+case $- in
+    *i*)
+        case "${PS1-}" in
+            "[vesselbox]"*) ;;
+            *) PS1="[vesselbox] ${PS1-}" ;;
+        esac
+        ;;
+esac
+EOF
+
 RUN mkdir /tenant /config
 
 ENTRYPOINT [ "entrypoint.sh" ]
