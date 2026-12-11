@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -37,6 +38,9 @@ const (
 	tenantPIDNamespace = "/proc/1/fd/101"
 
 	capSysPtrace = 19
+
+	// runc's state root when --root is not given
+	defaultStateRoot = "/run/runc"
 )
 
 // capability sets handed to containers.
@@ -56,14 +60,17 @@ var tenantCapabilities = []string{
 	"CAP_SETFCAP",
 }
 
-// Because we are scanning the runc options ourselfes to find the `command`, we
-// need to keep a list of which options consumes the next argument.
+// Because we are scanning the runc options ourselfes to find the `command` and
+// the container id, we need to keep a list of which options consumes the next
+// argument.
 // IMPORTANT: this may break if options are modified upstream.
 var valueOptions = []string{
 	"--root",
 	"--log",
 	"--log-format",
 	"--criu",
+	"--console-socket",
+	"--pid-file",
 }
 
 var (
@@ -90,7 +97,22 @@ func runRunc() {
 			}
 
 			spec := filepath.Join(bundle, "config.json")
+
+			if err := refuseSymlinkMounts(spec); err != nil {
+				die(err)
+			}
+
 			if err := rewriteSpec(spec, configSpec); err != nil {
+				die(err)
+			}
+
+		case "start":
+			id, ok := firstArgument(os.Args, index+1)
+			if !ok {
+				die(errors.New("start requires a container id"))
+			}
+
+			if err := refuseStartSymlinkMounts(id); err != nil {
 				die(err)
 			}
 
@@ -167,23 +189,84 @@ func findOptionValue(args []string, name string) (string, bool) {
 	return "", false
 }
 
-func rewriteSpec(path string, kind specKind) error {
+// finds the first argument that is not an option value at or after index.
+func firstArgument(args []string, index int) (string, bool) {
+	for ; index < len(args); index++ {
+		if arg := args[index]; arg != "" && !strings.HasPrefix(arg, "-") {
+			return arg, true
+		}
+
+		for _, option := range valueOptions {
+			if args[index] == option {
+				index++
+				break
+			}
+		}
+	}
+
+	return "", false
+}
+
+// stateRoot is the directory runc keeps its container state in.
+func stateRoot() string {
+	if root, ok := findOptionValue(os.Args, "--root"); ok {
+		return root
+	}
+
+	return defaultStateRoot
+}
+
+// bundleFromState reads the bundle runc recorded for a created container;
+// `runc start` gets only the container id. runc keeps the bundle as a
+// `bundle=` entry in the state's labels, not as a field of its own.
+func bundleFromState(root, id string) (string, error) {
+	path := filepath.Join(root, id, "state.json")
+
 	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+
+	var state struct {
+		Config struct {
+			Labels []string `json:"labels"`
+		} `json:"config"`
+	}
+
+	if err := decodeJson(raw, &state); err != nil {
+		return "", fmt.Errorf("%s: %v", path, err)
+	}
+
+	var bundle string
+
+	for _, label := range state.Config.Labels {
+		if value, ok := strings.CutPrefix(label, "bundle="); ok {
+			bundle = value
+		}
+	}
+
+	if bundle == "" {
+		return "", fmt.Errorf("%s: no bundle", path)
+	}
+
+	return bundle, nil
+}
+
+// refuseStartSymlinkMounts applies the mount check to a container start; the
+// capability and pid namespace rewrites already happened at create.
+func refuseStartSymlinkMounts(id string) error {
+	bundle, err := bundleFromState(stateRoot(), id)
 	if err != nil {
 		return err
 	}
 
-	if len(raw) == 0 {
-		return fmt.Errorf("%s: unexpected size", path)
-	}
+	return refuseSymlinkMounts(filepath.Join(bundle, "config.json"))
+}
 
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	// keep UseNumber
-	decoder.UseNumber()
-
-	var doc map[string]any
-	if err := decoder.Decode(&doc); err != nil {
-		return fmt.Errorf("%s: %v", path, err)
+func rewriteSpec(path string, kind specKind) error {
+	doc, err := readSpec(path)
+	if err != nil {
+		return err
 	}
 
 	if err := rewriteCapabilities(doc, kind); err != nil {
@@ -202,6 +285,78 @@ func rewriteSpec(path string, kind specKind) error {
 	}
 
 	return os.WriteFile(path, out, 0o600)
+}
+
+func readSpec(path string) (map[string]any, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("%s: unexpected size", path)
+	}
+
+	var doc map[string]any
+	if err := decodeJson(raw, &doc); err != nil {
+		return nil, fmt.Errorf("%s: %v", path, err)
+	}
+
+	return doc, nil
+}
+
+// tenantView is the mapping the API proxy applies; refusals report sources
+// through it so they read like the paths the tenant wrote.
+func tenantView() mapper {
+	return mapper{root: strings.TrimSuffix(envOr("VESSELBOX_TENANT", tenantRoot), "/")}
+}
+
+// refuseSymlinkMounts rejects a spec whose mount sources are links. The proxy
+// resolves the tenant view into a real path, and a tenant that swaps that path
+// for a link afterwards would make the mount follow it out of its volume.
+// Only the final component is inspected: nothing is dereferenced and the
+// components above it are trusted.
+func refuseSymlinkMounts(specPath string) error {
+	doc, err := readSpec(specPath)
+	if err != nil {
+		return err
+	}
+
+	mounts, _ := doc["mounts"].([]any)
+	view := tenantView()
+
+	for _, entry := range mounts {
+		mount, _ := entry.(map[string]any)
+
+		source, _ := mount["source"].(string)
+		if source == "" {
+			continue
+		}
+
+		shown := view.hostPathToTenant(source)
+
+		info, err := os.Lstat(source)
+		if err != nil {
+			// A missing tail holds no link, so it is not this check's business.
+			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+				continue
+			}
+
+			// the PathError message embeds the bootstrap path; keep the cause
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) {
+				err = pathErr.Err
+			}
+
+			return fmt.Errorf("mount source %q: %v", shown, err)
+		}
+
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("mount source %q: symlink", shown)
+		}
+	}
+
+	return nil
 }
 
 // rewriteCapabilities replaces the "exiting" capability object or fail if it didn't
