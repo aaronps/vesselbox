@@ -194,3 +194,8 @@ services:
       - type: volume
         source: openhands
         target: /tenant
+
+networks:
+  default:
+    external: true
+    name: USE_NETWORK_MODE_BRIDGE_FOR_TESTS

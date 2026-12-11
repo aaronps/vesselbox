@@ -1,8 +1,7 @@
 networks:
   default:
-    ipam:
-      config:
-        - subnet: 10.0.0.0/24
+    external: true
+    name: USE_NETWORK_MODE_BRIDGE_FOR_TESTS
 
 volumes:
   dev:
@@ -26,6 +25,8 @@ services:
     profiles:
       - registry
 
+    network_mode: bridge
+
     volumes:
       - type: volume
         source: registry
@@ -41,15 +42,18 @@ services:
 
   dev:
     hostname: dev
+    
     extends:
       file: vesselbox.yaml
       service: vesselbox
+    
+    network_mode: bridge
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:24.04 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -104,15 +108,18 @@ services:
 
   ubuntu2204:
     hostname: ubuntu2204
+
     extends:
       file: vesselbox.yaml
       service: vesselbox
+    
+    network_mode: bridge
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:22.04 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:22.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -125,15 +132,18 @@ services:
 
   ubuntu2404:
     hostname: ubuntu2404
+
     extends:
       file: vesselbox.yaml
       service: vesselbox
+    
+    network_mode: bridge
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:24.04 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -146,15 +156,18 @@ services:
 
   ubuntu2604:
     hostname: ubuntu2604
+
     extends:
       file: vesselbox.yaml
       service: vesselbox
+
+    network_mode: bridge
 
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:26.04 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:26.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -172,11 +185,13 @@ services:
       file: vesselbox.yaml
       service: vesselbox
 
+    network_mode: bridge
+
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/debian:13 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/debian:13 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -194,11 +209,13 @@ services:
       file: vesselbox.yaml
       service: vesselbox
 
+    network_mode: bridge
+
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/debian:12 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/debian:12 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -216,11 +233,13 @@ services:
       file: vesselbox.yaml
       service: vesselbox
 
+    network_mode: bridge
+
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/rockylinux:9 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/rockylinux:9 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -238,11 +257,13 @@ services:
       file: vesselbox.yaml
       service: vesselbox
 
+    network_mode: bridge
+
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/rockylinux:10 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/rockylinux:10 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -260,11 +281,13 @@ services:
       file: vesselbox.yaml
       service: vesselbox
 
+    network_mode: bridge
+
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/almalinux:10 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/almalinux:10 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     ports:
@@ -282,11 +305,13 @@ services:
       file: vesselbox.yaml
       service: vesselbox
 
+    network_mode: bridge
+
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/alpine:3.24 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.24 --insecure
 
     ports:
       - 20031:22
@@ -303,11 +328,13 @@ services:
       file: vesselbox.yaml
       service: vesselbox
 
+    network_mode: bridge
+
     profiles:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/alpine:3.25 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.25 --insecure
 
     ports:
       - 20032:22

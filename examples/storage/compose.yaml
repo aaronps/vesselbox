@@ -27,3 +27,9 @@ services:
     # device_cgroup_rules:
     #   - "c 10:237 rwm"   # loop-control
     #   - "b 7:* rwm"      # all loop block devices
+
+networks:
+  default:
+    external: true
+    name: USE_NETWORK_MODE_BRIDGE_FOR_TESTS
+    
