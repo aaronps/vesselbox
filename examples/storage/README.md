@@ -22,3 +22,8 @@ docker compose run --rm --entrypoint vesselbox-setup loopdevice init
 docker compose run --rm loopdevice
 
 ```
+
+> On Windows (not under WSL) you may need to copy the project root
+> `vesselbox.yaml` and `vesselbox.json` into this folder.
+>
+> If you copy this folder to another location, do so de-referencing the links.

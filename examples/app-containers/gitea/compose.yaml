@@ -1,0 +1,34 @@
+volumes:
+  gitea:
+
+services:
+  gitea: # user: gitea / vesselbox
+    hostname: gitea
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+
+    network_mode: bridge
+
+    environment:
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/gitea/gitea:28.4.0
+      # the gitea image needs some special `ENV` values
+      - USER=git
+      - GITEA_CUSTOM=/data/gitea
+      # published port, so links and clone URLs point back at the host
+      - ROOT_URL=http://localhost:3000/
+
+    # gitea image creates /run/sshd but we use tmpfs over /run, so recreate here
+    # interestingly gitea image uses s6 init system
+    command:
+      - /bin/sh
+      - -c
+      - mkdir -p /run/sshd && exec /usr/bin/entrypoint /usr/bin/s6-svscan /etc/s6
+
+    # ports:
+    #   - 3000:3000
+    #   - 3022:22
+
+    volumes:
+      - gitea:/tenant

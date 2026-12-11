@@ -1,0 +1,38 @@
+volumes:
+  openhands:
+
+services:
+  openhands:
+    hostname: openhands
+    
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+
+    network_mode: bridge
+
+    environment:
+      - VESSELBOX_SETUP=--registry=${REGISTRY-ghcr.io}/openhands/agent-canvas:1.48.0
+
+      # openhands image needs some special `ENV` values too
+
+      - HOME=/home/openhands
+      - LANG=C.UTF-8
+      - LC_ALL=C.UTF-8
+
+      # fixed key instead of the random one, just QoL
+      - LOCAL_BACKEND_API_KEY=vesselbox
+      - AGENT_CANVAS_ALLOW_LAN_SESSION_KEY=true
+
+    # need to emulate the USER layer of their Dockerfile
+    command:
+      - /bin/sh
+      - -c
+      - exec setpriv --reuid=openhands --regid=openhands --init-groups /usr/bin/tini -- /opt/agent-canvas/entrypoint.sh
+
+    # ports:
+    #   # loopback only: the session API key is injected into the served HTML
+    #   - 8000:8000
+
+    volumes:
+      - openhands:/tenant

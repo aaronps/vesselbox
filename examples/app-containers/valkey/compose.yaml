@@ -1,0 +1,27 @@
+volumes:
+  valkey:
+
+services:
+  valkey:
+    hostname: valkey
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+
+    network_mode: bridge
+
+    environment:
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/valkey/valkey:9.2.1
+
+    # valkey has a WORKDIR /data and we have to emulate it here
+    command:
+      - /bin/sh
+      - -c
+      - cd /data && exec tini -- docker-entrypoint.sh valkey-server
+
+    # ports:
+    #   - 6379:6379
+
+    volumes:
+      - valkey:/tenant
