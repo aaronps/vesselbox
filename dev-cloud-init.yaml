@@ -1,5 +1,10 @@
 #cloud-config
 
+ssh_pwauth: true
+
+apk_repos:
+  preserve_repositories: true
+
 apt:
   preserve_sources_list: true
 
@@ -16,3 +21,8 @@ users:
     shell: /bin/bash
     groups: sudo
     sudo: ALL=(ALL) NOPASSWD:ALL
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-root-login.conf
+    content: |
+      PermitRootLogin yes
