@@ -1,0 +1,34 @@
+# Shared local registry for development. Start it once; every worktree pulls
+# through the published port at 172.17.0.1:5000.
+#
+# on a new system pre-create the volume using:
+#   docker volume create vesselbox-registry
+
+name: vesselbox-registry
+
+volumes:
+  data:
+    name: vesselbox-registry
+    external: true
+
+services:
+  registry:
+    image: ghcr.io/project-zot/zot:v2.1.23
+    
+    # we want only one shared registry, usually we wouldn't write container_name
+    container_name: vesselbox-registry
+
+    network_mode: bridge
+
+    volumes:
+      - type: volume
+        source: data
+        target: /var/lib/registry
+
+    ports:
+      - 5000:5000
+
+    restart: unless-stopped
+
+    logging:
+      driver: local

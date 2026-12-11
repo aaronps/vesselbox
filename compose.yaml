@@ -1,11 +1,11 @@
 networks:
   default:
     external: true
+    # this protects from someone forgetting to set the network_mode
     name: USE_NETWORK_MODE_BRIDGE_FOR_TESTS
 
 volumes:
   dev:
-  registry:
   debian12:
   debian13:
   ubuntu2204:
@@ -19,30 +19,9 @@ volumes:
 
 services:
 
-  registry:
-    image: ghcr.io/project-zot/zot:v2.1.23
-
-    profiles:
-      - registry
-
-    network_mode: bridge
-
-    volumes:
-      - type: volume
-        source: registry
-        target: /var/lib/registry
-
-    ports:
-      - 5000:5000
-
-    restart: always
-
-    logging:
-      driver: local
-
   dev:
     hostname: dev
-    
+
     extends:
       file: vesselbox.yaml
       service: vesselbox
@@ -55,9 +34,6 @@ services:
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
-
-    ports:
-      - 20021:22
 
     volumes:
       - type: volume
@@ -122,9 +98,6 @@ services:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:22.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
-    ports:
-      - 20022:22
-
     volumes:
       - type: volume
         source: ubuntu2204
@@ -145,9 +118,6 @@ services:
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
-
-    ports:
-      - 20023:22
 
     volumes:
       - type: volume
@@ -170,9 +140,6 @@ services:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:26.04 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
-    ports:
-      - 20030:22
-
     volumes:
       - type: volume
         source: ubuntu2604
@@ -193,9 +160,6 @@ services:
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/debian:13 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
-
-    ports:
-      - 20029:22
 
     volumes:
       - type: volume
@@ -218,9 +182,6 @@ services:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/debian:12 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
-    ports:
-      - 20025:22
-
     volumes:
       - type: volume
         source: debian12
@@ -241,9 +202,6 @@ services:
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/rockylinux:9 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
-
-    ports:
-      - 20026:22
 
     volumes:
       - type: volume
@@ -266,9 +224,6 @@ services:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/rockylinux:10 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
-    ports:
-      - 20027:22
-
     volumes:
       - type: volume
         source: rockylinux10
@@ -290,9 +245,6 @@ services:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/almalinux:10 --insecure
       - VESSELBOX_SIGNAL=SIGRTMIN+3
 
-    ports:
-      - 20028:22
-
     volumes:
       - type: volume
         source: almalinux10
@@ -313,9 +265,6 @@ services:
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.24 --insecure
 
-    ports:
-      - 20031:22
-
     volumes:
       - type: volume
         source: alpine324
@@ -335,9 +284,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.25 --insecure
-
-    ports:
-      - 20032:22
 
     volumes:
       - type: volume

@@ -27,8 +27,9 @@ there; users connect over SSH and use it like a real server.
   plain docker.
 - `seccomp/vesselbox.json` — required seccomp profile.
 - `compose.yaml` — `dev` service used for development, bind-mounts scripts for
-  fast iterations. Per-distro services and a local `registry` (zot) for development.
-- `dist/` — environment tarballs (gitignored).
+  fast iterations. Per-distro services; ports are not published by default.
+- `compose.registry.yaml` — shared local `registry` (zot) on port 5000.
+- `compose.override.yaml.example` — example to publish ports.
 
 ## Build
 
@@ -52,14 +53,15 @@ Environment tarball (same pattern for every `docker/<env>`):
 
 ## Manual test
 
-1. Set `dev`'s `VESSELBOX_SETUP` in `compose.yaml` (e.g. `--image=/images/debian13.docker.tar`).
-2. `docker compose run --rm --entrypoint vesselbox-setup dev reinit`
-   (`overwrite` extracts over existing data instead of wiping).
-3. start: `docker compose up -d dev`, then `ssh -p 20021 root@localhost`; or use
-   `docker compose exec dev bash` to enter the bootstrap and `vesselbox-tenant`
-   or `exec vesselbox-tenant` to enter the environment.
-4. stop: `docker compose down dev`.
-5. Always name the service: a bare `docker compose up` doesn't start any service.
+1. Start the shared registry if is not running: `docker compose -f compose.registry.yaml up -d`.
+2. Set `dev`'s `VESSELBOX_SETUP` in `compose.yaml` (e.g. `--image=/images/debian13.docker.tar`).
+3. `docker compose run --rm --entrypoint vesselbox-setup dev reinit`.
+4. start: `docker compose up -d dev`.
+   - Enter bootstrap with `docker compose exec dev bash` (or any command to run directly in bootstrap)
+   - Enter the environemtn with `docker compose exec dev vesselbox-tenant` (append command and arguments to run directly on tenant)
+   - When using ssh: `ssh -p PORT root@localhost` change PORT for the port configured on compose.override.yaml
+5. stop: `docker compose down dev`.
+6. Always name the service: a bare `docker compose up` doesn't start any service.
 
 Smoke checks: `systemctl is-system-running`, `systemctl --failed`, ssh login,
 install a package, restart, verify it persisted.

@@ -1,0 +1,8 @@
+# To publish ports, copy to compose.override.yaml, it is loaded automatically.
+#
+# replace 12345 with the port you want
+# you can add any other ports, for any service
+services:
+  dev:
+    ports:
+      - 12345:22
