@@ -19,7 +19,8 @@
  *   vesselbox-init supervise <new-root> -- <command> [args...]
  *   vesselbox-init enter <new-root> -- <command> [args...]
  *
- * VESSELBOX_SIGNAL the signal sent to the tenant's PID 1 to exit, default SIGTERM.
+ * VESSELBOX_SIGNAL overrides the stop signal used to kill the tenant, defaults
+ * to autodetecting systemd.
  */
 #define _GNU_SOURCE
 
@@ -113,7 +114,8 @@ static const struct signal_name signal_names[] = {
 
 static volatile sig_atomic_t tenant_pid;
 
-static int tenant_signal = SIGTERM;
+/* 0 = auto */
+static int tenant_signal = 0;
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -148,7 +150,7 @@ static int parse_signal(const char *spec)
     size_t i;
 
     if (!spec || !*spec)
-        return SIGTERM;
+        return 0;
 
     if (strlen(spec) >= sizeof(up))
         bad_signal(spec);
@@ -415,6 +417,28 @@ static void supervise_child(const char *root, char **cmd)
     go_into_it(cmd);
 }
 
+/* detects if the provided pid might be systemd */
+static bool is_it_systemd(pid_t pid)
+{
+    char path[PATHBUF];
+    
+    /* it is said comm is limited to 16 bytes on the kernel */
+    char comm[16] = {0};
+    
+    snprintf(path, sizeof(path) ,"/proc/%ld/comm", (long)pid);
+    FILE *f = fopen (path, "r");
+    if ( !f )
+        return false;
+
+    if (fgets(comm, sizeof(comm), f))
+        comm[strcspn(comm, "\n")] = '\0';
+    
+    fclose(f);
+
+    return (strcmp(comm, "systemd") == 0);
+}
+
+/* this is a signal handler, but we don't care what `signo` is */
 static void forward_exit_signal(int signo)
 {
     int saved_errno = errno;
@@ -422,8 +446,12 @@ static void forward_exit_signal(int signo)
 
     (void)signo;
 
-    if (pid > 0)
-        kill(pid, tenant_signal);
+    if (pid > 0) {
+        int sig = tenant_signal;
+        if (sig == 0)
+            sig = is_it_systemd(pid) ? RT_SIGNAL_MIN + 3 : SIGTERM;
+        kill(pid, sig);
+    }
 
     errno = saved_errno;
 }
@@ -495,8 +523,9 @@ static void supervise_tenant(const char *root, char **cmd)
     unsigned long flags;
 
     tenant_signal = parse_signal(spec);
-    fprintf(stderr, "vesselbox-init: tenant signal %s -> %d\n",
-            spec && *spec ? spec : "SIGTERM (default)", tenant_signal);
+
+    if (tenant_signal != 0)
+        fprintf(stderr, "vesselbox-init: overrided tenant signal %s -> %d\n", spec, tenant_signal);
 
     /* keep the inherited bootstrap capabilities: the child needs CAP_SYS_ADMIN
      * to build its mount namespace and drops everything before exec'ing */
@@ -566,6 +595,7 @@ static void supervise_tenant(const char *root, char **cmd)
 
     close(ready_pipe[1]);
 
+    /* setup signal forwarding to the tenant */
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = forward_exit_signal;
     sa.sa_flags = SA_RESTART;

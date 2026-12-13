@@ -126,8 +126,6 @@ services:
     environment:
       # options for vesselbox-setup
       - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:26.04 --insecure
-      # this is for systemd
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     # forward at least port 22 for ssh.
     ports:

@@ -70,7 +70,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:22.04 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
       - ubuntu2204:/tenant
@@ -89,7 +88,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
       - ubuntu2404:/tenant
@@ -108,7 +106,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:26.04 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
       - ubuntu2604:/tenant
@@ -127,7 +124,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/debian:13 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
       - debian13:/tenant
@@ -146,7 +142,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/debian:12 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
       - debian12:/tenant
@@ -165,7 +160,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/rockylinux:9 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
       - rockylinux9:/tenant
@@ -184,7 +178,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/rockylinux:10 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
       - rockylinux10:/tenant
@@ -203,7 +196,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/almalinux:10 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
 
     volumes:
       - almalinux10:/tenant

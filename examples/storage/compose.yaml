@@ -10,7 +10,6 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/vesselbox/ubuntu:26.04
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
       - VESSELBOX_DISK=/disk.img
     
     # bind the file to the VESSELBOX_DISK path

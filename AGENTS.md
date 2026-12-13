@@ -15,8 +15,7 @@ there; users connect over SSH and use it like a real server.
 - `src/go/` — `vssbox-container-shim`, a single busybox-style binary with two
   applets: `runc`/`vesselbox-runtime` and `vesselbox-dapiproxy`.
 - `src/scripts/entrypoint.sh` — set up the tenant volume before vesselbox-init.
-  `VESSELBOX_SIGNAL` is the signal the supervisor sends to the tenant's PID 1
-  (default `SIGTERM`; e.g. `SIGRTMIN+3` for systemd).
+  `VESSELBOX_SIGNAL` overrides the stop signal sent to the tenant.
 - `src/scripts/vesselbox-setup` — fills `/tenant` from any of the supported
   sources.
 - `src/scripts/vesselbox-disk.sh` — mounts `$VESSELBOX_DISK` on `/tenant` through
@@ -100,9 +99,9 @@ To move a tenant volume to a different volume or disk image:
   `vesselbox-tenant` to enter the environment and you can enter in one line:
   `docker compose exec dev vesselbox-tenant`.
 - The bootstrap stays container PID 1 and the tenant lives in its own PID +
-  mount namespace. The supervisor catches docker exit signals and sends
-  `VESSELBOX_SIGNAL` to the tenant's PID 1. Systemd tenants set `VESSELBOX_SIGNAL=SIGRTMIN+3`
-  environment variable.
+  mount namespace. The supervisor catches docker exit signals and sends stop signal
+  to the tenant's PID 1 (`SIGRTMIN+3` for systemd, `SIGTERM` for the rest). Can
+  be overriden using `VESSELBOX_SIGNAL`.
 - The `dind` image replaces `/usr/bin/runc` with our custom shim and keeps the
   real binary at `/usr/bin/runc.real` used by the shim. The same binary is
   also linked as `/usr/local/sbin/vesselbox-runtime` and 
