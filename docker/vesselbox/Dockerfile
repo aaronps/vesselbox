@@ -22,7 +22,7 @@ FROM $REGISTRY/library/alpine:3.25 AS c-builder
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
-RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://cdn.alpinelinux.org,${ALPINE_MIRROR},g" /etc/apk/repositories; fi
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
@@ -38,7 +38,7 @@ FROM $REGISTRY/library/alpine:3.25 AS go-builder
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
-RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://cdn.alpinelinux.org,${ALPINE_MIRROR},g" /etc/apk/repositories; fi
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
@@ -56,7 +56,7 @@ FROM $REGISTRY/library/alpine:3.25 AS vesselbox
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
-RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://cdn.alpinelinux.org,${ALPINE_MIRROR},g" /etc/apk/repositories; fi
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
@@ -90,7 +90,7 @@ FROM vesselbox AS dind
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
 
-RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https\?://cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://cdn.alpinelinux.org,${ALPINE_MIRROR},g" /etc/apk/repositories; fi
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \

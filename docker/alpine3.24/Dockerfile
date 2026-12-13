@@ -21,7 +21,7 @@ FROM $REGISTRY/library/alpine:3.24
 
 ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR TZ LANG
 
-RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,dl-cdn\.alpinelinux\.org,${ALPINE_MIRROR},g" /etc/apk/repositories; fi
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://dl-cdn\.alpinelinux\.org/alpine,${ALPINE_MIRROR},g" /etc/apk/repositories; fi
 
 ENV TZ=$TZ \
     LANG=$LANG
