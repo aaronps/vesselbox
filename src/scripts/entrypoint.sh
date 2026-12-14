@@ -312,12 +312,10 @@ fi
 # we will see.
 # export container=docker
 
-# vesselbox-console runs always and will create a fake console or guard the real one
+# vesselbox-console runs when needed and will create a fake console
 if [ ! -e /dev/console ]; then
     export TERM=dumb
-    touch "$VOLUME_DIR/run/vesselbox-console" $VOLUME_DIR/dev/console
+    /usr/local/sbin/vesselbox-console "$VOLUME_DIR/dev/console" || true
 fi
-
-/usr/local/sbin/vesselbox-console "$VOLUME_DIR/dev/console" || true
 
 exec /usr/local/sbin/vesselbox-init supervise "$VOLUME_DIR" -- "$@"

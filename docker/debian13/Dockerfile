@@ -55,18 +55,5 @@ EOF
 COPY <<EOF /etc/resolv.conf
 EOF
 
-# Configure the sshd-keygen service to run when needed
-COPY <<EOF /etc/systemd/system/sshd-keygen.service.d/override.conf
-[Unit]
-ConditionFirstBoot=
-ConditionPathExists=!/etc/ssh/ssh_host_rsa_key
-EOF
-
-# needed for running vesselboxes attached to stdin
-COPY <<EOF /etc/systemd/system/console-getty.service.d/vesselbox-console.conf
-[Unit]
-ConditionPathExists=!/run/vesselbox-console
-EOF
-
 RUN systemctl set-default multi-user.target \
  && systemctl mask $(systemctl list-unit-files '*mount' | awk '/mount/{print $1}')

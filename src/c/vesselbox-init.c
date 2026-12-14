@@ -77,7 +77,7 @@ static const int extra_bounding_capabilities[] = {
 
 /* signals received by the supervisor that mean "stop the tenant" */
 static const int exit_signals[] = {
-    SIGTERM, SIGINT, SIGQUIT, SIGHUP,
+    SIGTERM, SIGINT
 };
 
 /* docker's masked and read-only paths below /proc, re-applied to the tenant's
@@ -366,10 +366,6 @@ static void supervise_child(const char *root, char **cmd)
     if (sigprocmask(SIG_SETMASK, &empty, NULL) == -1)
         die("sigprocmask unblock");
 
-    /* a tty ^C must reach only the supervisor */
-    if (setpgid(0, 0) == -1)
-        die("setpgid");
-
     /* mount a new procfs for the tenant */
     snprintf(path, sizeof(path), "%s/proc", root);
     if (umount2(path, MNT_DETACH) == -1 && errno != EINVAL && errno != ENOENT)
@@ -411,6 +407,11 @@ static void supervise_child(const char *root, char **cmd)
         if (mount(NULL, path, NULL, MS_REMOUNT | MS_RDONLY, NULL) == -1)
             die("remount /sys read-only");
     }
+
+    /* these 3 little lines keep tty/notty/getty/nongetty demons happy */
+    setsid();
+    if ( isatty(0) )
+        ioctl(0, TIOCSCTTY, 0);
 
     chroot_into(root);
 

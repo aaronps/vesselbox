@@ -29,12 +29,11 @@ services:
     network_mode: bridge
 
     profiles:
-      - manual
+      - dev
 
     environment:
-      # - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.24 --insecure
-      - VESSELBOX_SIGNAL=SIGRTMIN+3
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
+      # - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.24 --insecure
 
     volumes:
       - dev:/tenant
@@ -73,6 +72,7 @@ services:
 
     volumes:
       - ubuntu2204:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   ubuntu2404:
     hostname: ubuntu2404
@@ -91,6 +91,7 @@ services:
 
     volumes:
       - ubuntu2404:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   ubuntu2604:
     hostname: ubuntu2604
@@ -109,6 +110,7 @@ services:
 
     volumes:
       - ubuntu2604:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   debian13:
     hostname: debian13
@@ -127,6 +129,7 @@ services:
 
     volumes:
       - debian13:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   debian12:
     hostname: debian12
@@ -145,6 +148,7 @@ services:
 
     volumes:
       - debian12:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   rockylinux9:
     hostname: rockylinux9
@@ -163,6 +167,7 @@ services:
 
     volumes:
       - rockylinux9:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   rockylinux10:
     hostname: rockylinux10
@@ -181,6 +186,7 @@ services:
 
     volumes:
       - rockylinux10:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   almalinux10:
     hostname: almalinux10
@@ -199,6 +205,7 @@ services:
 
     volumes:
       - almalinux10:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   alpine324:
     hostname: alpine324
@@ -217,6 +224,7 @@ services:
 
     volumes:
       - alpine324:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   alpine325:
     hostname: alpine325
@@ -235,3 +243,4 @@ services:
 
     volumes:
       - alpine325:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro

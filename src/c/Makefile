@@ -14,13 +14,17 @@
 
 CC ?= gcc
 CFLAGS ?= -O2 -Wall -Wextra
-LDFLAGS ?= -static -s
+LDFLAGS ?= -s
 
 BUILD_DIR := build
 
 PROGRAMS = vesselbox-init vesselbox-console
+ALPINE_PROGRAMS = alpine-detaching-init
 
 all: $(addprefix $(BUILD_DIR)/,$(PROGRAMS))
+
+# only the alpine images need this one
+$(ALPINE_PROGRAMS): %: $(BUILD_DIR)/%
 
 $(BUILD_DIR)/%: %.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
@@ -31,4 +35,4 @@ $(BUILD_DIR):
 clean:
 	rm -rf $(BUILD_DIR)
 
-.PHONY: all clean
+.PHONY: all clean $(ALPINE_PROGRAMS)

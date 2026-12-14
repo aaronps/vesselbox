@@ -51,30 +51,5 @@ network: { config: disabled }
 preserve_hostname: true
 EOF
 
-# as ubuntu 22.04 doesn't have sshd-keygen.service unit, we take this from debian 13, modified to run when needed.
-COPY <<EOF /etc/systemd/system/sshd-keygen.service
-[Unit]
-Description=Generate sshd host keys on first boot
-ConditionPathIsReadWrite=/etc/ssh
-ConditionPathIsSymbolicLink=!/etc/ssh
-ConditionPathExists=!/etc/ssh/ssh_host_rsa_key
-Before=ssh.service sshd.service sshd@.service
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=ssh-keygen -A
-
-[Install]
-WantedBy=ssh.service sshd.service sshd@.service ssh.socket
-EOF
-
-# needed for running vesselboxes attached to stdin
-COPY <<EOF /etc/systemd/system/console-getty.service.d/vesselbox-console.conf
-[Unit]
-ConditionPathExists=!/run/vesselbox-console
-EOF
-
 RUN systemctl set-default multi-user.target \
- && systemctl mask systemd-resolved.service networkd-dispatcher.service $(systemctl list-unit-files | awk '/\.mount|.automount/{print $1}') \
- && systemctl enable sshd-keygen
+ && systemctl mask systemd-resolved.service networkd-dispatcher.service $(systemctl list-unit-files | awk '/\.mount|.automount/{print $1}')

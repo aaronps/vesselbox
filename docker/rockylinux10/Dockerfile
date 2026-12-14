@@ -50,12 +50,6 @@ network: { config: disabled }
 preserve_hostname: true
 EOF
 
-# needed for running vesselboxes attached to stdin
-COPY <<EOF /etc/systemd/system/console-getty.service.d/vesselbox-console.conf
-[Unit]
-ConditionPathExists=!/run/vesselbox-console
-EOF
- 
 # without chmod 400 /etc/shadow systemd --user fails for root
 RUN systemctl set-default multi-user.target \
  && systemctl mask `systemctl list-unit-files '*mount' | awk '/mount/{print $1}'` \
