@@ -20,25 +20,29 @@
  *   vesselbox-init enter <new-root> -- <command> [args...]
  *
  * VESSELBOX_SIGNAL overrides the stop signal used to kill the tenant, defaults
- * to autodetecting systemd.
+ * to autodetecting or killing them softly.
  */
 #define _GNU_SOURCE
 
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <sched.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
+#include <sys/signalfd.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
@@ -93,6 +97,12 @@ static const char *proc_masks[] = {
 /* Resolve the signals using docker's numbering (moby SignalMap) */
 #define RT_SIGNAL_MIN 34
 #define RT_SIGNAL_MAX 64
+
+#define SIGTERM_MASK (1ULL << (SIGTERM - 1))
+#define SIGINT_MASK (1ULL << (SIGINT - 1))
+
+static const struct timespec normal_timeout = { 60, 0 };
+static const struct timespec killing_timeout = { 0, 100 * 1000 * 1000 };
 
 struct signal_name {
     const char *name;
@@ -236,24 +246,11 @@ static void cleanup_environment(void)
     }
 }
 
-static bool is_listed_capability(int cap)
-{
-    size_t i;
-
-    for (i = 0; i < ARRAY_SIZE(allowed_capabilities); i++)
-        if (allowed_capabilities[i] == cap)
-            return true;
-
-    for (i = 0; i < ARRAY_SIZE(extra_bounding_capabilities); i++)
-        if (extra_bounding_capabilities[i] == cap)
-            return true;
-
-    return false;
-}
-
-static void drop_unlisted_capabilities(void)
+static void setup_bset_capabilities(const int *keep1, size_t keep1len,
+                                    const int *keep2, size_t keep2len)
 {
     int last = CAP_LAST_CAP;
+    size_t i;
 
     FILE *f = fopen("/proc/sys/kernel/cap_last_cap", "re");
     if (f) {
@@ -263,14 +260,25 @@ static void drop_unlisted_capabilities(void)
     }
 
     for (int cap = 0; cap <= last; cap++) {
-        if ( ! is_listed_capability(cap) ) {
+        bool wanted = false;
+
+        for (i = 0; i < keep1len; i++)
+            if (keep1[i] == cap)
+                wanted = true;
+
+        for (i = 0; keep2 && i < keep2len; i++)
+            if (keep2[i] == cap)
+                wanted = true;
+
+        if (!wanted) {
             if (prctl(PR_CAPBSET_DROP, cap, 0, 0, 0) == -1 && errno != EINVAL)
                 die("PR_CAPBSET_DROP");
         }
     }
 }
 
-static void setup_capabilities(void)
+static void setup_capabilities(const int *ambient_caps, size_t ambient_caps_len,
+                               const int *bounding_caps, size_t bounding_caps_len)
 {
     struct __user_cap_header_struct hdr = {
         .version = _LINUX_CAPABILITY_VERSION_3,
@@ -281,10 +289,11 @@ static void setup_capabilities(void)
 
     memset(data, 0, sizeof(data));
 
-    drop_unlisted_capabilities();
+    setup_bset_capabilities(ambient_caps, ambient_caps_len,
+                            bounding_caps, bounding_caps_len);
 
-    for (i = 0; i < ARRAY_SIZE(allowed_capabilities); i++) {
-        int cap = allowed_capabilities[i];
+    for (i = 0; i < ambient_caps_len; i++) {
+        int cap = ambient_caps[i];
 
         data[cap >> 5].effective   |= 1u << (cap & 31);
         data[cap >> 5].permitted   |= 1u << (cap & 31);
@@ -294,13 +303,11 @@ static void setup_capabilities(void)
     if (syscall(SYS_capset, &hdr, data) == -1)
         die("capset");
 
-    /* ambient caps survive execve() and keep PID 1's effective set; this is
-     * what makes dbus' AmbientCapabilities=CAP_AUDIT_WRITE work */
     if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) == -1)
         die("PR_CAP_AMBIENT_CLEAR_ALL");
 
-    for (i = 0; i < ARRAY_SIZE(allowed_capabilities); i++)
-        if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_RAISE, allowed_capabilities[i], 0, 0) == -1)
+    for (i = 0; i < ambient_caps_len; i++)
+        if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_RAISE, ambient_caps[i], 0, 0) == -1)
             die("PR_CAP_AMBIENT_RAISE");
 }
 
@@ -318,7 +325,8 @@ static void go_into_it(char **cmd) {
     // if (prctl(PR_SET_SECUREBITS, SECBIT_NOROOT) == -1)
     //     die("PR_SET_SECUREBITS");
 
-    setup_capabilities();
+    setup_capabilities(allowed_capabilities, ARRAY_SIZE(allowed_capabilities),
+                       extra_bounding_capabilities, ARRAY_SIZE(extra_bounding_capabilities));
     cleanup_environment();
 
     execvp(cmd[0], cmd);
@@ -439,22 +447,269 @@ static bool is_it_systemd(pid_t pid)
     return (strcmp(comm, "systemd") == 0);
 }
 
-/* this is a signal handler, but we don't care what `signo` is */
-static void forward_exit_signal(int signo)
+/* only State, SigIgn, SigCgt and SigBlk are needed; a missing field stays 0 */
+struct proc_status {
+    char state;
+    unsigned long long sig_ign;
+    unsigned long long sig_cgt;
+    unsigned long long sig_blk;
+};
+
+static bool read_proc_status(pid_t pid, struct proc_status *st)
 {
-    int saved_errno = errno;
-    pid_t pid = (pid_t)tenant_pid;
+    char path[PATHBUF];
+    char line[256];
+    FILE *f;
 
-    (void)signo;
+    memset(st, 0, sizeof(*st));
 
-    if (pid > 0) {
-        int sig = tenant_signal;
-        if (sig == 0)
-            sig = is_it_systemd(pid) ? RT_SIGNAL_MIN + 3 : SIGTERM;
-        kill(pid, sig);
+    snprintf(path, sizeof(path), "/proc/%d/status", (int)pid);
+    f = fopen(path, "r");
+    if (!f)
+        return false;
+
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, "State:", 6) == 0) {
+            char *p = line + 6;
+
+            while (*p == ' ' || *p == '\t')
+                p++;
+
+            st->state = *p;
+
+        } else if (strncmp(line, "SigIgn:", 7) == 0) {
+            st->sig_ign = strtoull(line + 7, NULL, 16);
+
+        } else if (strncmp(line, "SigCgt:", 7) == 0) {
+            st->sig_cgt = strtoull(line + 7, NULL, 16);
+
+        } else if (strncmp(line, "SigBlk:", 7) == 0) {
+            st->sig_blk = strtoull(line + 7, NULL, 16);
+        }
     }
 
-    errno = saved_errno;
+    fclose(f);
+
+    return true;
+}
+
+/* guess if the tenant handles SIGTERM or other signal we expect will make it stop,
+ * or blocks SIGTERM in any task (in which case we assume it uses signalfd or a 
+ * similar method)
+ * -1 = this pid may not exists or we can't read it
+ * 0 = does not handle signals
+ * n = the signal to kill it 
+ */
+static int tenant_handles_killing(pid_t pid)
+{
+    struct proc_status st;
+    
+    if (!read_proc_status(pid, &st))
+        return false;
+
+    if (st.sig_cgt & SIGTERM_MASK)
+        return SIGTERM;
+
+    // busybox openrc set's this value, let's assume nobody else does this on pid 1
+    // and in this particular case, it will handle SIGTERM and quit nicely
+    // the worse that can happen is that it is not busybox, and we need to wait
+    // the shutdown grace.
+    if (st.sig_cgt == 0x80000)
+        return SIGTERM;
+
+    // we can add other signals, SIGINT is an example
+    // if (st.sig_cgt & SIGINT_MASK)
+    //     return SIGINT;
+
+    char path[PATHBUF];
+    snprintf(path, sizeof(path), "/proc/%d/task", (int)pid);
+
+    DIR *tasks = opendir(path);
+    if (!tasks)
+        return false;
+
+    bool found_sigterm = false;
+    while (!found_sigterm) {
+        long tid;
+
+        struct dirent *de = readdir(tasks);
+        if (!de)
+            break;
+
+        tid = strtol(de->d_name, NULL, 10);
+        if (tid <= 0)
+            continue;
+
+        found_sigterm = read_proc_status((pid_t)tid, &st) && (st.sig_blk & SIGTERM_MASK);
+    }
+
+    closedir(tasks);
+
+    return (found_sigterm) ? SIGTERM : 0;
+}
+
+/* runs inside the tenant PID namespace: 0 = can kill, 1 = cannot kill */
+static int can_we_kill_tenant(void)
+{
+    DIR *procs = opendir("/proc");
+    struct dirent *de;
+    pid_t worker = getpid();
+
+    if (!procs)
+        return 1;
+
+    while ((de = readdir(procs))) {
+        struct proc_status st;
+        pid_t pid = (pid_t)strtol(de->d_name, NULL, 10);
+
+        if (pid <= 1 || pid == worker)
+            continue;
+
+        if (!read_proc_status(pid, &st) || st.state == 'Z')
+            continue;
+
+        closedir(procs);
+        return 1;
+    }
+
+    closedir(procs);
+
+    return 0;
+}
+
+/* this function runs on the tenant namespace, its intention is to scan all the
+ * pids in /proc (except 1 and getpid()) and try killing them using best effort:
+ * if SIGTERM is ignored send SIGHUP else SIGTERM
+ * then if status is T or t send SIGCONT
+ * with this song.
+ */
+static bool killing_them_softly(void)
+{
+    DIR *procs = opendir("/proc");
+    struct dirent *de;
+    pid_t self = getpid();
+
+    if (!procs)
+        return false;
+
+    while ((de = readdir(procs))) {
+        struct proc_status st;
+        pid_t pid = (pid_t)strtol(de->d_name, NULL, 10);
+        int sig;
+
+        if (pid <= 1 || pid == self)
+            continue;
+
+        if (!read_proc_status(pid, &st) || st.state == 'Z')
+            continue;
+
+        sig = (st.sig_ign & SIGTERM_MASK) ? SIGHUP : SIGTERM;
+
+        kill(pid, sig);
+
+        if (st.state == 'T' || st.state == 't')
+            kill(pid, SIGCONT);
+    }
+
+    closedir(procs);
+
+    return true;
+}
+
+/* workers run inside the tenant mount and PID namespaces, so kill(-1) there
+ * cannot reach the bootstrap or sibling PID namespaces; exit status 255 means
+ * helper failure, otherwise *result carries the worker's 0/1 */
+static bool run_tenant_helper(const char *root, bool kill_them, int *result)
+{
+    static const int helper_capabilities[] = { CAP_KILL };
+    unsigned long flags = 0;
+    pid_t child;
+    int status;
+
+    /* flags 0 and exit signal 0: a helper exit queues no SIGCHLD to wake ppoll */
+#if defined(__s390__) || defined(__s390x__)
+    child = (pid_t)syscall(SYS_clone, 0, flags, 0, 0, 0);
+#else
+    child = (pid_t)syscall(SYS_clone, flags, 0, 0, 0, 0);
+#endif
+
+    if (child == -1)
+        return false;
+
+    if (child == 0) {
+        int worker_status;
+        pid_t worker;
+
+        if (setns(TENANT_NS_MNT_FD, CLONE_NEWNS) == -1)
+            _exit(255);
+
+        if (chroot(root) == -1 || chdir("/") == -1)
+            _exit(255);
+
+        if (setns(TENANT_NS_PID_FD, CLONE_NEWPID) == -1)
+            _exit(255);
+
+        setup_capabilities(helper_capabilities, 1, 0, 0);
+
+        cleanup_environment();
+
+        if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) == -1)
+            _exit(255);
+
+        /* setns(CLONE_NEWPID) applies to children only */
+        worker = fork();
+        if (worker == -1)
+            _exit(255);
+
+        if (worker == 0) {
+            if (kill_them)
+                killing_them_softly();
+
+            _exit(can_we_kill_tenant());
+        }
+
+        if (waitpid(worker, &worker_status, 0) == -1 || !WIFEXITED(worker_status))
+            _exit(255);
+
+        _exit(WEXITSTATUS(worker_status));
+    }
+
+    /* an exit-signal-0 clone child is not waitable with flags 0: ECHILD */
+    while (waitpid(child, &status, __WALL) == -1) {
+        if (errno != EINTR)
+            return false;
+    }
+
+    if (!WIFEXITED(status) || WEXITSTATUS(status) > 1)
+        return false;
+
+    if (result)
+        *result = WEXITSTATUS(status);
+
+    return true;
+}
+
+/* container PID 1 also reaps bootstrap orphans */
+static bool reap_children(pid_t tenant_pid, int *tenant_status)
+{
+    for (;;) {
+        int status;
+        pid_t w = waitpid(-1, &status, WNOHANG);
+
+        if (w == -1) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+
+        if (w == 0)
+            return false;
+
+        if (w == tenant_pid) {
+            *tenant_status = status;
+            return true;
+        }
+    }
 }
 
 static void cleanup_namespace_handles(void)
@@ -516,41 +771,38 @@ static void detach_console(void)
 static void supervise_tenant(const char *root, char **cmd)
 {
     const char *spec = getenv("VESSELBOX_SIGNAL");
-    struct sigaction sa;
-    sigset_t block, saved;
-    pid_t pid, w;
-    int status, ready_pipe[2];
-    size_t i;
-    unsigned long flags;
-
+    
     tenant_signal = parse_signal(spec);
 
     if (tenant_signal != 0)
         fprintf(stderr, "vesselbox-init: overrided tenant signal %s -> %d\n", spec, tenant_signal);
 
-    /* keep the inherited bootstrap capabilities: the child needs CAP_SYS_ADMIN
-     * to build its mount namespace and drops everything before exec'ing */
-
+    sigset_t block;
     sigemptyset(&block);
     
-    for (i = 0; i < ARRAY_SIZE(exit_signals); i++)
+    for (size_t i = 0; i < ARRAY_SIZE(exit_signals); i++)
         sigaddset(&block, exit_signals[i]);
 
-    if (sigprocmask(SIG_BLOCK, &block, &saved) == -1)
+    sigaddset(&block, SIGCHLD);
+
+    /* the supervisor never restores this mask: signalfd is the only way to get
+     * these signals now, and the child clears the mask before exec */
+    if (sigprocmask(SIG_BLOCK, &block, NULL) == -1)
         die("sigprocmask block");
 
     detach_console();
 
+    int ready_pipe[2];
     if (pipe2(ready_pipe, O_CLOEXEC) == -1)
         die("pipe2");
 
-    flags = CLONE_NEWPID | CLONE_NEWNS | SIGCHLD;
+    unsigned long clone_flags = CLONE_NEWPID | CLONE_NEWNS | SIGCHLD;
 
     /* no stack pointer and no CLONE_VM: this is fork() into new namespaces */
 #if defined(__s390__) || defined(__s390x__)
-    pid = (pid_t)syscall(SYS_clone, 0, flags, 0, 0, 0);
+    pid_t pid = (pid_t)syscall(SYS_clone, 0, clone_flags, 0, 0, 0);
 #else
-    pid = (pid_t)syscall(SYS_clone, flags, 0, 0, 0, 0);
+    pid_t pid = (pid_t)syscall(SYS_clone, clone_flags, 0, 0, 0, 0);
 #endif
 
     if (pid == -1) {
@@ -580,7 +832,7 @@ static void supervise_tenant(const char *root, char **cmd)
 
     close(ready_pipe[0]);
 
-    tenant_pid = (sig_atomic_t)pid;
+    tenant_pid = pid;
 
     if (!save_namespace_handles(pid)) {
         close(ready_pipe[1]);
@@ -596,35 +848,98 @@ static void supervise_tenant(const char *root, char **cmd)
 
     close(ready_pipe[1]);
 
-    /* setup signal forwarding to the tenant */
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_handler = forward_exit_signal;
-    sa.sa_flags = SA_RESTART;
-    sigemptyset(&sa.sa_mask);
-    for (i = 0; i < ARRAY_SIZE(exit_signals); i++)
-        if (sigaction(exit_signals[i], &sa, NULL) == -1)
-            die("sigaction");
+    /* created after the clone so the fd cannot leak into the tenant */
+    int sfd = signalfd(-1, &block, SFD_CLOEXEC | SFD_NONBLOCK);
+    if (sfd == -1)
+        die("signalfd");
 
-    if (sigprocmask(SIG_SETMASK, &saved, NULL) == -1)
-        die("sigprocmask restore");
+    struct pollfd pfd;
+    pfd.fd = sfd;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
 
-    /* container PID 1 also reaps bootstrap orphans */
-    status = 0;
+    int status = 0;
+
+    bool killing_them = false;
+    struct timespec timeout = normal_timeout;
+
+
     for (;;) {
-        w = waitpid(-1, &status, 0);
+        bool got_chld = false, got_stop = false;
+        int n;
 
-        if (w == -1) {
-            if (errno == EINTR)
-                continue;
-            if (errno == ECHILD)
-                break;
-            die("waitpid");
+        n = ppoll(&pfd, 1, &timeout, NULL);
+
+        /* EINTR still runs the broadcast check below */
+        if (n == -1 && errno != EINTR)
+            die("ppoll");
+
+        if (n > 0) {
+            struct signalfd_siginfo si;
+
+            for (;;) {
+                ssize_t got = read(sfd, &si, sizeof(si));
+
+                if (got == -1) {
+                    if (errno == EINTR)
+                        continue;
+                    if (errno == EAGAIN)
+                        break;
+                    die("read signalfd");
+                }
+
+                if ((size_t)got != sizeof(si)) {
+                    errno = EIO;
+                    die("read signalfd");
+                }
+
+                if (si.ssi_signo == SIGCHLD)
+                    got_chld = true;
+                else if (si.ssi_signo == SIGTERM || si.ssi_signo == SIGINT)
+                    got_stop = true;
+            }
         }
 
-        if (w == pid)
+        /* reap first: no signal may target a tenant pid that is already gone */
+        if (got_chld && reap_children(tenant_pid, &status))
             break;
+
+        if (killing_them) {
+            int can_kill = 1;
+
+            if (run_tenant_helper(root, false, &can_kill) && can_kill == 0)
+                kill(tenant_pid, SIGKILL);
+        }
+
+        if (got_stop) {
+            if (tenant_signal != 0) {
+                kill(tenant_pid, tenant_signal);
+
+            } else if (is_it_systemd(tenant_pid)) {
+                kill(tenant_pid, RT_SIGNAL_MIN + 3);
+
+            } else {
+                int kill_signal = tenant_handles_killing(tenant_pid);
+                if (kill_signal > 0 ) {
+                    kill(tenant_pid, kill_signal);
+                } else if (kill_signal == -1) {
+                    // he was already death, we should reap it soon
+                    // nothing to do
+                } else {
+                    fprintf(stderr, "vesselbox-init: broadcasting stop signal\n");
+
+                    int can_kill = 1;
+                    if (run_tenant_helper(root, true, &can_kill) && can_kill == 0)
+                        kill(tenant_pid, SIGKILL);
+
+                    killing_them = true;
+                    timeout = killing_timeout;
+                }
+            }
+        }
     }
 
+    close(sfd);
     cleanup_namespace_handles();
 
     if (WIFEXITED(status))
