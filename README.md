@@ -8,6 +8,75 @@ remote VPS: systemd boots and installed packages persist across restarts.
 > [!NOTE]
 > vesselbox is in pre-release development. You are welcome to test it and share feedback.
 
+## Roadmap
+
+Some of these might already work; they just haven't been tested yet.
+
+- Containers
+  - [x] Supervisor / Tenant split
+  - [x] Exec into Supervisor
+  - [x] Exec into Tenant
+  - [x] cpu, memory, pids limits
+  - [ ] Device binding for Tenant
+  - [ ] Persistent "boot" command: should the Tenant be allowed to change this or just the admin?
+  - [ ] Multiple volume or mounts on different folders.
+
+- Container Security
+  - [x] protection against Tenant escape using namespaces
+  - [x] protection against Tenant escape using mount
+  - [x] protection against Tenant escape using devices
+  - [x] No dmesg
+  - /sys security (fake /sys)
+    - [x] /sys modification
+    - [x] Minimize information leak
+    - [x] cgroup escape/limit bypass (depends on Docker)
+    - [ ] review /sys/fs/cgroup Supervisor information leak
+  - /proc security
+    - [ ] current shared networkns: /proc/net leaks sockets on both sides
+    - [ ] review what is seen on /proc/self/mountinfo
+    - [ ] review /proc/sys
+    - [ ] could vesselbox-init.c's `proc_masks` be inferred from the container?
+  - [ ] Review /tenant/etc/hosts, /tenant/etc/hostname, and /tenant/etc/resolv.conf against symlink tricks
+
+- Provisioning
+  - [x] Provision from OCI registry
+    - [x] Image as root filesystem 
+    - [ ] OCI image defaults: env, workdir, user, entrypoint/cmd from image config
+  - [x] Provision from OCI file
+  - [x] Provision from rootfs file
+  - cloud-init
+    - [x] Basic support
+    - [ ] Review cloud-init modules
+
+- Storage / Persistence
+  - [x] Docker and bind mount volumes
+  - [x] Simple Virtual Disks (loop devices)
+
+- dind support
+  - [x] Basic dind support
+  - [x] dind storage using Tenant storage
+  - [ ] Compose support
+  - [ ] Buildkit support
+  - [ ] Verify mounts on boot
+  - [ ] Start dind after Tenant
+  - [ ] Supervise dind on vesselbox-init
+
+- dind Security
+  - [x] Dind and docker processes invisible to Tenant
+  - [x] Restrict privileged mode
+  - [x] any `host` namespace is `tenant` namespace
+  - [ ] What happens if docker networks overlap with the vesselbox container network?
+  - Volume protection
+    - [x] Bind mounts on container creation limited to Tenant volume
+    - [x] Protection against malicious symlinks on Tenant mounts
+    - [ ] TOCTOU race on bind mounts
+    - [ ] What about custom volumes `docker volume create -o`
+
+- Operations
+  - [ ] Unified vesselbox CLI
+  - [ ] Helm chart
+  - [ ] Kubernetes manifests
+
 ## Architecture
 
 One container, two layers. The bootstrap stays container PID 1, builds the tenant's
@@ -200,6 +269,8 @@ services:
 
 ### Using docker
 
+I always use compose for vesselbox, but it is possible to just use docker.
+
 Use `scripts/create-vesselbox.sh` to create an environment:
 ```sh
 scripts/create-vesselbox.sh mybox dist/ubuntu24.04.docker.tar --port 2222:22 --systemd --restart
@@ -223,23 +294,9 @@ want to modify the docker socket group/permissions.
 
 ## Known limitations (needs review/recheck)
 
-- docker/containerd/podman and such won't run inside vesselbox tenant environments;
-  docker can be used on the `dind` varian, which runs it on the supervisor environment.
+- docker/containerd/podman and such won't run inside vesselbox tenant environments.
 - Units using `PrivateUsers=` do not work, because creating a user namespace is blocked.
 - If a deployment needs a filesystem mounted (for example an NFS volume), the
   operator/admin has to mount it externally, you cannot mount things in these
   environments.
 - `docker exec`/`kubectl exec` are operator actions and have higher capabilities.
-- no `dmesg` for thee.
-
-## TODO
-
-- [ ] maybe is time to move the Dockerfiles shared files somewhere shared, like "drop-ins".
-- [ ] vesselbox-setup: read the image's OCI config (env, workdir, user, entrypoint+cmd, VOLUME dirs), store it as the volume's default command; maybe a script setting env vars, mkdir volumes and running entrypoint+cmd on workdir.
-- [ ] /etc/{hosts,hostname,resolv.conf} are tenant managed they could do some tricks with links, needs review.
-- [ ] Create the `vesselbox` utility script: a single tool to replace entrypoint,
-      vesselbox-setup and other subcommands.
-- [ ] nvidia gpu
-- [ ] create examples of uses: database services, nginx, redis/valkey, ai agents(~~openclown~~ OpenClaw,~~Messmer~~ Hermes Agent, etc)
-- [ ] Helm chart / raw manifests 
-- [ ] Consider a note about `--oom-score-adj` for important containers.
