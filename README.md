@@ -213,7 +213,7 @@ services:
    docker compose run --rm --entrypoint vesselbox-setup mybox init
    ```
 
-   If is not now, ensure it is stopped then reinitialize it with:
+   If is not new, ensure it is stopped then reinitialize it:
    ```sh
    docker compose run --rm --entrypoint vesselbox-setup mybox reinit
    ```
