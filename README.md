@@ -17,8 +17,8 @@ Some of these might already work; they just haven't been tested yet.
   - [x] Exec into Supervisor
   - [x] Exec into Tenant
   - [x] cpu, memory, pids limits
+  - [x] Customizable Tenant "boot" command
   - [ ] Device binding for Tenant
-  - [ ] Persistent "boot" command: should the Tenant be allowed to change this or just the admin?
   - [ ] Multiple volume or mounts on different folders.
 
 - Container Security
@@ -73,6 +73,7 @@ Some of these might already work; they just haven't been tested yet.
     - [ ] What about custom volumes `docker volume create -o`
 
 - Operations
+  - [ ] Automated GitHub builds
   - [ ] Unified vesselbox CLI
   - [ ] Helm chart
   - [ ] Kubernetes manifests
@@ -294,9 +295,10 @@ want to modify the docker socket group/permissions.
 
 ## Known limitations (needs review/recheck)
 
-- docker/containerd/podman and such won't run inside vesselbox tenant environments.
-- Units using `PrivateUsers=` do not work, because creating a user namespace is blocked.
+- docker/containerd/podman and such won't run inside vesselbox "tenant" environments.
+- Systemd units requiring special operations or capabilities won't work. Disable these
+  units or remove the special feature requirement from them.
 - If a deployment needs a filesystem mounted (for example an NFS volume), the
   operator/admin has to mount it externally, you cannot mount things in these
   environments.
-- `docker exec`/`kubectl exec` are operator actions and have higher capabilities.
+- `docker exec`/`kubectl exec` are operator actions with higher capabilities.
