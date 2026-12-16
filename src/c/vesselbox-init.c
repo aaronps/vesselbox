@@ -16,8 +16,8 @@
  * vesselbox-init: runs the tenant. May require custom seccomp.
  *
  * Usage:
- *   vesselbox-init supervise <new-root> -- <command> [args...]
- *   vesselbox-init enter <new-root> -- <command> [args...]
+ *   vesselbox-init supervise <new-root> [-- <command> [args...]]
+ *   vesselbox-init enter <new-root> [-- <command> [args...]]
  *
  * VESSELBOX_SIGNAL overrides the stop signal used to kill the tenant, defaults
  * to autodetecting or killing them softly.
@@ -56,6 +56,11 @@
 /* /tmp is the container's tmpfs */
 #define TENANT_NS_MNT_FD 100
 #define TENANT_NS_PID_FD 101
+
+enum run_mode {
+    MODE_SUPERVISE,
+    MODE_ENTER,
+};
 
 /* allowed capabilities (ambient, inheritable, permitted and effective) */
 static const int allowed_capabilities[] = {
@@ -320,7 +325,31 @@ static void chroot_into(const char *new_root)
         die("chdir /");
 }
 
-static void go_into_it(char **cmd) {
+static void go_into_it(enum run_mode mode, char **cmd)
+{
+    static char *const supervise_defaults[][2] = {
+        { "/etc/vesselbox/init", NULL },
+        { "/usr/sbin/init", NULL },
+    };
+    static char *const enter_defaults[][2] = {
+        { "bash", NULL },
+        { "sh", NULL },
+    };
+
+    char *const *candidates[2] = { NULL, NULL };
+    size_t count = 1;
+    if (cmd) {
+        candidates[0] = cmd;
+    } else if (mode == MODE_SUPERVISE) {
+        candidates[0] = supervise_defaults[0];
+        candidates[1] = supervise_defaults[1];
+        count = 2;
+    } else {
+        candidates[0] = enter_defaults[0];
+        candidates[1] = enter_defaults[1];
+        count = 2;
+    }
+
     // this is --securebits=+noroot but it forbids sudo, disabled for now.
     // if (prctl(PR_SET_SECUREBITS, SECBIT_NOROOT) == -1)
     //     die("PR_SET_SECUREBITS");
@@ -329,9 +358,32 @@ static void go_into_it(char **cmd) {
                        extra_bounding_capabilities, ARRAY_SIZE(extra_bounding_capabilities));
     cleanup_environment();
 
-    execvp(cmd[0], cmd);
+    int first_errno = 0;
+    int last_errno = 0;
+    size_t attempts = 0;
 
-    fprintf(stderr, "vesselbox-init: execvp %s: %s\n", cmd[0], strerror(errno));
+    for (size_t i = 0; i < count; i++) {
+        execvp(candidates[i][0], candidates[i]);
+
+        last_errno = errno;
+        if (attempts == 0)
+            first_errno = last_errno;
+        attempts++;
+
+        /* we only try the next candidate if the current one didn't exist */
+        if (errno != ENOENT)
+            break;
+    }
+
+    if (attempts > 1) {
+        fprintf(stderr, "vesselbox-init: cannot run any default command: %s: %s, %s: %s\n",
+                candidates[0][0], strerror(first_errno),
+                candidates[1][0], strerror(last_errno));
+        _exit(127);
+    }
+
+    fprintf(stderr, "vesselbox-init: execvp %s: %s\n",
+            candidates[0][0], strerror(last_errno));
     _exit(127);
 }
 
@@ -423,7 +475,7 @@ static void supervise_child(const char *root, char **cmd)
 
     chroot_into(root);
 
-    go_into_it(cmd);
+    go_into_it(MODE_SUPERVISE, cmd);
 }
 
 /* detects if the provided pid might be systemd */
@@ -991,7 +1043,7 @@ static void enter_tenant(const char *root, char **cmd)
         die("fork");
 
     if (child == 0) {
-        go_into_it(cmd);
+        go_into_it(MODE_ENTER, cmd);
     }
 
     int status;
@@ -1010,20 +1062,26 @@ static void enter_tenant(const char *root, char **cmd)
 static void usage(void)
 {
     fprintf(stderr,
-        "usage: vesselbox-init supervise <new-root> -- <command> [args...]\n"
-        "       vesselbox-init enter <new-root> -- <command> [args...]\n");
+        "usage: vesselbox-init supervise <new-root> [-- <command> [args...]]\n"
+        "       vesselbox-init enter <new-root> [-- <command> [args...]]\n");
     _exit(2);
 }
 
 int main(int argc, char **argv)
 {
-    if (argc < 5 || strcmp(argv[3], "--") != 0)
+    /* NULL means "no user command" */
+    char **cmd = NULL;
+
+    if (argc < 3 || (argc > 3 && strcmp(argv[3], "--") != 0) )
         usage();
 
+    if (argc > 4)
+        cmd = &argv[4];
+
     if (strcmp(argv[1], "supervise") == 0 ) {
-        supervise_tenant(argv[2], &argv[4]);
+        supervise_tenant(argv[2], cmd);
     } else if (strcmp(argv[1], "enter") == 0) {
-        enter_tenant(argv[2], &argv[4]);
+        enter_tenant(argv[2], cmd);
     } else {
         usage();
     }

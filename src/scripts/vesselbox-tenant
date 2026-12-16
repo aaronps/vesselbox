@@ -14,15 +14,11 @@
 # limitations under the License.
 
 # Enter the tenant environment from the bootstrap.
-# Without arguments, a bash shell is started.
+# Without arguments, the default interactive shell is started.
 
 set -eu
 
 VOLUME_DIR=/tenant
-
-if [ "$#" -eq 0 ]; then
-    set -- bash
-fi
 
 if [ -e /proc/1/fd/100 ] && [ -e /proc/1/fd/101 ]; then
     exec /usr/local/sbin/vesselbox-init enter "$VOLUME_DIR" -- "$@"

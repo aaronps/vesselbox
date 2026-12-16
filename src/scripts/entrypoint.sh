@@ -18,9 +18,6 @@ set -e
 VESSELBOX_SYS_MODE="${VESSELBOX_SYS_MODE:-default}"
 
 VOLUME_DIR=/tenant
-if [ "$#" -eq 0 ]; then
-    set -- /usr/sbin/init
-fi
 
 pre_checks() {
     test -e "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR does not exists"; exit 1; }
