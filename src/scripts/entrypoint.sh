@@ -62,6 +62,26 @@ EOF
     grep -vE '^[[:space:]]*(#|;|$)' /etc/resolv.conf >> "$resolv" || true
 }
 
+setup_cgroups() {
+    mount -o remount,rw /sys/fs/cgroup
+
+    mkdir -p /sys/fs/cgroup/supervisor /sys/fs/cgroup/tenant
+
+    local proc
+    for proc in $(cat /sys/fs/cgroup/cgroup.procs); do
+        { echo "$proc" > /sys/fs/cgroup/supervisor/cgroup.procs; } 2>/dev/null || true
+    done
+
+    local avail=$(cat /sys/fs/cgroup/cgroup.controllers)
+    for ctrl in cpu cpuset io memory pids; do
+        case " $avail " in
+            *" $ctrl "*)
+                echo "+$ctrl" > /sys/fs/cgroup/cgroup.subtree_control
+                ;;
+        esac
+    done
+}
+
 # work in progress
 setup_sys_overlay() {
     local sys_overlay=/tmp/.vesselbox-sys
@@ -113,8 +133,6 @@ findout_cpu_range() {
 }
 
 setup_sys_fake() {
-    mount -o remount,rw /sys/fs/cgroup
-
     mount -t tmpfs tmpfs "$VOLUME_DIR/sys"
 
     mkdir -p "$VOLUME_DIR/sys/fs/cgroup" \
@@ -123,8 +141,6 @@ setup_sys_fake() {
              "$VOLUME_DIR/sys/devices/virtual/net" \
              "$VOLUME_DIR/sys/class/net" \
              "$VOLUME_DIR/sys/kernel"
-
-    mount --bind /sys/fs/cgroup "$VOLUME_DIR/sys/fs/cgroup"
 
     local cpu_range="$(findout_cpu_range)"
 
@@ -237,24 +253,6 @@ setup_docker() {
     mount -t proc -o remount,rw proc /proc/sys \
         || mount -o remount,rw /proc/sys
 
-    # we need to move ourselves to a dedicated cgroup
-    mkdir -p /sys/fs/cgroup/supervisor
-
-    local proc
-    for proc in $(cat /sys/fs/cgroup/cgroup.procs); do
-        # let's try on best-effor basis
-        echo "$proc" > /sys/fs/cgroup/supervisor/cgroup.procs || true
-    done
-    
-    local avail=$(cat /sys/fs/cgroup/cgroup.controllers)
-    for ctrl in cpu cpuset io memory pids; do
-        case " $avail " in
-            *" $ctrl "*)
-                echo "+$ctrl" > /sys/fs/cgroup/cgroup.subtree_control
-                ;;
-        esac
-    done
-
     # docker storage on tenant but invisible
     # TODO: sanitize $VOLUME_DIR/var/lib/docker in case malicious tenant uses links.
     mkdir -p "$VOLUME_DIR/var/lib/docker" /var/lib/docker
@@ -292,6 +290,8 @@ start_docker() {
 }
 
 pre_checks
+
+setup_cgroups
 
 [ -z "$VESSELBOX_DISK" ] || {
     echo "Mounting tenant disk..."

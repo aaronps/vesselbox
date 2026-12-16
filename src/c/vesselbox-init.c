@@ -44,6 +44,7 @@
 #include <sys/prctl.h>
 #include <sys/signalfd.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -56,6 +57,9 @@
 /* /tmp is the container's tmpfs */
 #define TENANT_NS_MNT_FD 100
 #define TENANT_NS_PID_FD 101
+#define TENANT_NS_CGROUP_FD 102
+
+#define TENANT_CGROUP_PROCS "/sys/fs/cgroup/tenant/cgroup.procs"
 
 enum run_mode {
     MODE_SUPERVISE,
@@ -456,6 +460,10 @@ static void supervise_child(const char *root, char **cmd)
     if (mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL) == -1)
         die("mount / slave");
 
+    snprintf(path, sizeof(path), "%s/sys/fs/cgroup", root);
+    if (mkdir(path, 0755) == -1 && errno != EEXIST)
+        die("mkdir /sys/fs/cgroup");
+
     snprintf(path, sizeof(path), "%s/sys", root);
 
     /* Two different mount modes requires different arguments, we try one, and
@@ -467,6 +475,10 @@ static void supervise_child(const char *root, char **cmd)
         if (mount(NULL, path, NULL, MS_REMOUNT | MS_RDONLY, NULL) == -1)
             die("remount /sys read-only");
     }
+
+    snprintf(path, sizeof(path), "%s/sys/fs/cgroup", root);
+    if (mount("cgroup2", path, "cgroup2", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+        die("mount cgroup2");
 
     /* these 3 little lines keep tty/notty/getty/nongetty demons happy */
     setsid();
@@ -768,6 +780,7 @@ static void cleanup_namespace_handles(void)
 {
     close(TENANT_NS_MNT_FD);
     close(TENANT_NS_PID_FD);
+    close(TENANT_NS_CGROUP_FD);
 }
 
 static bool dup_namespace_handle(const char *path, int target)
@@ -804,8 +817,52 @@ static bool save_namespace_handles(pid_t pid)
     snprintf(src, sizeof(src), "/proc/%d/ns/pid", (int)pid);
     if (!dup_namespace_handle(src, TENANT_NS_PID_FD))
         return false;
+    
+    snprintf(src, sizeof(src), "/proc/%d/ns/cgroup", (int)pid);
+    if (!dup_namespace_handle(src, TENANT_NS_CGROUP_FD))
+        return false;
 
     return true;
+}
+
+static int move_pid_to_cgroup(pid_t pid, const char *path)
+{
+    FILE *f = fopen(path, "we");
+    if (!f)
+        return -1;
+
+    int ret = fprintf(f, "%d\n", (int)pid);
+    int saved_errno = errno;
+    
+    // this checked fclose is actually VERY important
+    if (fclose(f) != 0)
+        return -1;
+
+    if (ret < 0) {
+        errno = saved_errno;
+        return -1;
+    }
+
+    return 0;
+}
+
+/* if the tenant enabled subtree controllers we create a cgroup and put us in it */
+static void move_enter_pid_to_cgroup(pid_t pid)
+{
+    static const char enter_dir[] = "/sys/fs/cgroup/tenant/vesselbox";
+    static const char enter_procs[] = "/sys/fs/cgroup/tenant/vesselbox/cgroup.procs";
+
+    if (move_pid_to_cgroup(pid, TENANT_CGROUP_PROCS) == 0)
+        return;
+
+    if (errno != EBUSY)
+        die("write tenant cgroup.procs");
+
+    if (mkdir(enter_dir, 0755) == -1 && errno != EEXIST)
+        die("mkdir tenant enter cgroup");
+
+    if (move_pid_to_cgroup(pid, enter_procs) == -1)
+        die("write tenant enter cgroup.procs");
 }
 
 /* detach the console so the tenant can use it */
@@ -840,13 +897,13 @@ static void supervise_tenant(const char *root, char **cmd)
     /* the supervisor never restores this mask: signalfd is the only way to get
      * these signals now, and the child clears the mask before exec */
     if (sigprocmask(SIG_BLOCK, &block, NULL) == -1)
-        die("sigprocmask block");
+        die("vesselbox-init: sigprocmask block");
 
     detach_console();
 
-    int ready_pipe[2];
-    if (pipe2(ready_pipe, O_CLOEXEC) == -1)
-        die("pipe2");
+    int sync_sock[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sync_sock) == -1)
+        die("vesselbox-init: socketpair");
 
     unsigned long clone_flags = CLONE_NEWPID | CLONE_NEWNS | SIGCHLD;
 
@@ -860,50 +917,65 @@ static void supervise_tenant(const char *root, char **cmd)
     if (pid == -1) {
         if (errno == EPERM)
             fprintf(stderr, "vesselbox-init: clone: EPERM - is the seccomp profile applied?\n");
-        close(ready_pipe[0]);
-        close(ready_pipe[1]);
-        die("clone(CLONE_NEWPID|CLONE_NEWNS)");
+
+        die("vesselbox-init: clone");
     }
 
     if (pid == 0) {
+        close(sync_sock[0]);
+        
+        if (move_pid_to_cgroup(0, TENANT_CGROUP_PROCS) == -1)
+            die("vesselbox-init: child self-move to cgroup");
+    
+        if (unshare(CLONE_NEWCGROUP) == -1)
+            die("vesselbox-init: child unshare cgroup namespace");
+
+        while (write(sync_sock[1], "1", 1) != 1) {
+            if (errno != EINTR)
+                die("vesselbox-init: child write notify");
+        }
+
         char ready = '0';
-
-        close(ready_pipe[1]);
-
-        while (read(ready_pipe[0], &ready, 1) == -1 && errno == EINTR)
+        while (read(sync_sock[1], &ready, 1) == -1 && errno == EINTR)
             ;
 
-        close(ready_pipe[0]);
+        close(sync_sock[1]);
 
-        if (ready != '1')
+        if (ready != '2')
             _exit(1);
 
         supervise_child(root, cmd);
         _exit(1);
     }
-
-    close(ready_pipe[0]);
-
+    
     tenant_pid = pid;
+    close(sync_sock[1]);
+
+    // wait for him to enter his cgroup
+    {
+        char child_ready = '0';
+        while (read(sync_sock[0], &child_ready, 1) == -1 && errno == EINTR) 
+            ;
+
+        if (child_ready != '1')
+            _exit(1);
+    }
 
     if (!save_namespace_handles(pid)) {
-        close(ready_pipe[1]);
         _exit(1);
     }
 
-    while (write(ready_pipe[1], "1", 1) != 1) {
-        if (errno != EINTR) {
-            close(ready_pipe[1]);
-            die("write ready pipe");
-        }
+    while (write(sync_sock[0], "2", 1) != 1) {
+        if (errno != EINTR)
+            die("vesselbox-init: write notify");
     }
 
-    close(ready_pipe[1]);
+    close(sync_sock[0]);
 
     /* created after the clone so the fd cannot leak into the tenant */
     int sfd = signalfd(-1, &block, SFD_CLOEXEC | SFD_NONBLOCK);
     if (sfd == -1)
-        die("signalfd");
+        die("vesselbox-init: signalfd");
 
     struct pollfd pfd;
     pfd.fd = sfd;
@@ -924,7 +996,7 @@ static void supervise_tenant(const char *root, char **cmd)
 
         /* EINTR still runs the broadcast check below */
         if (n == -1 && errno != EINTR)
-            die("ppoll");
+            die("vesselbox-init: ppoll");
 
         if (n > 0) {
             struct signalfd_siginfo si;
@@ -937,12 +1009,12 @@ static void supervise_tenant(const char *root, char **cmd)
                         continue;
                     if (errno == EAGAIN)
                         break;
-                    die("read signalfd");
+                    die("vesselbox-init: read signalfd");
                 }
 
                 if ((size_t)got != sizeof(si)) {
                     errno = EIO;
-                    die("read signalfd");
+                    die("vesselbox-init: read signalfd");
                 }
 
                 if (si.ssi_signo == SIGCHLD)
@@ -1024,6 +1096,16 @@ static void enter_tenant(const char *root, char **cmd)
         _exit(1);
     }
 
+    snprintf(src, sizeof(src), "/proc/1/fd/%d", TENANT_NS_CGROUP_FD);
+
+    int cgroup_fd = open(src, O_RDONLY | O_CLOEXEC);
+    if (cgroup_fd == -1) {
+        fprintf(stderr, "vesselbox-init: open %s: %s\n", src, strerror(errno));
+        _exit(1);
+    }
+
+    move_enter_pid_to_cgroup(getpid());
+
     /* setns needs CAP_SYS_ADMIN */
     if (setns(mount_fd, CLONE_NEWNS) == -1)
         die("setns mount namespace");
@@ -1036,6 +1118,11 @@ static void enter_tenant(const char *root, char **cmd)
         die("setns pid namespace");
 
     close(pid_fd);
+
+    if (setns(cgroup_fd, CLONE_NEWCGROUP) == -1)
+        die("setns cgroup namespace");
+
+    close(cgroup_fd);
 
     /* setns(CLONE_NEWPID) applies to children only */
     pid_t child = fork();

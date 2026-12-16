@@ -20,7 +20,7 @@ set -eu
 
 VOLUME_DIR=/tenant
 
-if [ -e /proc/1/fd/100 ] && [ -e /proc/1/fd/101 ]; then
+if [ -e /proc/1/fd/100 ] && [ -e /proc/1/fd/101 ] && [ -e /proc/1/fd/102 ]; then
     exec /usr/local/sbin/vesselbox-init enter "$VOLUME_DIR" -- "$@"
 fi
 
