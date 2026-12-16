@@ -30,7 +30,9 @@ Some of these might already work; they just haven't been tested yet.
     - [x] /sys modification
     - [x] Minimize information leak
     - [x] cgroup escape/limit bypass (depends on Docker)
-    - [ ] review /sys/fs/cgroup Supervisor information leak
+    - [x] /tenant custom cgroup
+    - [ ] reserve resources for supervisor (pids)
+    - [ ] create cgroup tree: supervisor, workload/{tenant,dind}
   - /proc security
     - [ ] current shared networkns: /proc/net leaks sockets on both sides
     - [ ] review what is seen on /proc/self/mountinfo
