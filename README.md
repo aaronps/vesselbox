@@ -41,7 +41,8 @@ Some of these might already work; they just haven't been tested yet.
 - Provisioning
   - [x] Provision from OCI registry
     - [x] Image as root filesystem 
-    - [ ] OCI image defaults: env, workdir, user, entrypoint/cmd from image config
+    - [x] Import arbitrary container images as Tenant
+    - [ ] Switch to configured USER on imported images
   - [x] Provision from OCI file
   - [x] Provision from rootfs file
   - cloud-init
