@@ -12,15 +12,8 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/library/postgres:19
-      # the postgres image needs some special `ENV` values
-      - PG_MAJOR=19
-      - PGDATA=/var/lib/postgresql/19/docker
-      - PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/19/bin
-      - LANG=en_US.utf8
+      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/library/postgres:19 --with-entrypoint
       - POSTGRES_PASSWORD=vesselbox
-
-    command: /usr/local/bin/docker-entrypoint.sh postgres
 
     # ports:
     #   - 5432:5432

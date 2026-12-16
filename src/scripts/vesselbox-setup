@@ -23,6 +23,7 @@ SOURCE_KIND=
 SOURCE=
 INSECURE=
 RESEED=
+WITH_ENTRYPOINT=
 CLONE_ORIGIN=
 TARGET_EMPTY=1
 LOST_FOUND=
@@ -53,6 +54,7 @@ usage() {
     echo "  --rootfs=PATH         Extract from a rootfs tarball"
     echo "  --clone-source=PATH   Sets the clone source"
     echo "  --insecure            Allow insecure registry connections"
+    echo "  --with-entrypoint     Generate the tenant init from the registry image config"
     echo "  --reseed              Reseed a duplicate from /config"
     echo "  --help                Show this help message"
     echo ""
@@ -107,6 +109,10 @@ while [ $# -ge 1 ]; do
             INSECURE=1
             ;;
 
+        --with-entrypoint)
+            WITH_ENTRYPOINT=1
+            ;;
+
         --reseed)
             RESEED=1
             ;;
@@ -145,6 +151,10 @@ esac
 
 # P2 — static validation
 [ -n "$SOURCE" ] || die "Empty value for --$SOURCE_KIND; use vesselbox-setup --help"
+
+if [ -n "$WITH_ENTRYPOINT" ] && [ "$SOURCE_KIND" = image ]; then
+    die "--with-entrypoint cannot be used with --image; use --registry=URL"
+fi
 
 # P3 — storage resolution (first side effects)
 if [ -n "$VESSELBOX_DISK" ]; then
@@ -260,6 +270,19 @@ if [ "$PAYLOAD" != none ] && [ -n "$CONFIG_ENTRIES" ]; then
     unset _entry _entries
 fi
 
+CRANE_ARGS=()
+if [ -n "$INSECURE" ]; then
+    CRANE_ARGS+=(--insecure)
+fi
+
+IMAGE_CONFIG=
+if [ -n "$WITH_ENTRYPOINT" ] && [ "$SOURCE_KIND" = registry ]; then
+    IMAGE_CONFIG=$(crane config "${CRANE_ARGS[@]}" "$SOURCE") \
+        || die "Failed to read image config for $SOURCE"
+    printf '%s' "$IMAGE_CONFIG" | jq -e 'type == "object"' >/dev/null \
+        || die "Failed to read image config for $SOURCE"
+fi
+
 # P5 — delete tenant data if needed
 if [ -z "$TARGET_EMPTY" ] || [ -n "$LOST_FOUND" ]; then
     case $COMMAND in
@@ -279,11 +302,6 @@ if [ -z "$TARGET_EMPTY" ] || [ -n "$LOST_FOUND" ]; then
 fi
 
 # P6 — provisioning
-
-CRANE_ARGS=()
-if [ -n "$INSECURE" ]; then
-    CRANE_ARGS+=(--insecure)
-fi
 
 case $SOURCE_KIND in
     registry)
@@ -307,6 +325,59 @@ case $SOURCE_KIND in
             || die "Provisioning failed; environment incomplete; run reclone to reset and retry"
         ;;
 esac
+
+# generate tenant init from the image config
+if [ -n "$WITH_ENTRYPOINT" ] && [ "$SOURCE_KIND" = registry ]; then
+    INIT_SCRIPT="$VOLUME_DIR/etc/vesselbox/init"
+    mkdir -p "$VOLUME_DIR/etc/vesselbox" \
+        || die "Failed to create directory for init script $INIT_SCRIPT"
+    if ! printf '%s' "$IMAGE_CONFIG" | jq -r '
+        (.config // {}) as $cfg
+        | (
+            ["#!/bin/sh"]
+            + (
+                if (($cfg.User | type) == "string") and (($cfg.User | length) > 0)
+                then ["# USER=\($cfg.User)"]
+                else []
+                end
+              )
+            + [
+                ($cfg.Env // [])[]
+                | strings
+                | (index("=")) as $i
+                | (if $i == null then . else .[:$i] end) as $name
+                | (if $i == null then "" else .[$i+1:] end) as $value
+                | "export \($name)=\($value | @sh)"
+              ]
+            + [
+                (($cfg.Volumes // {}) | keys_unsorted)[]
+                | "mkdir -p \(@sh)"
+              ]
+            + (
+                if (($cfg.WorkingDir | type) == "string") and (($cfg.WorkingDir | length) > 0)
+                then ["cd \($cfg.WorkingDir | @sh)"]
+                else []
+                end
+              )
+            + [
+                (
+                    (
+                        (($cfg.Entrypoint // []) | if type == "array" then . else [] end)
+                        + (($cfg.Cmd // []) | if type == "array" then . else [] end)
+                    ) as $argv
+                    | if ($argv | length) == 0 then "exec sleep inf"
+                      else "exec \($argv | map(@sh) | join(" "))"
+                      end
+                )
+              ]
+          )
+        | .[]
+    ' > "$INIT_SCRIPT"; then
+        die "Failed to write init script $INIT_SCRIPT"
+    fi
+    chmod 0500 "$INIT_SCRIPT" \
+        || die "Failed to set permissions on init script $INIT_SCRIPT"
+fi
 
 # P6.5 — payload install
 case $PAYLOAD in
