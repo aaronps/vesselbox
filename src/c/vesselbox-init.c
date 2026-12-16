@@ -320,6 +320,42 @@ static void setup_capabilities(const int *ambient_caps, size_t ambient_caps_len,
             die("PR_CAP_AMBIENT_RAISE");
 }
 
+static void pivot_into(const char *new_root)
+{
+    struct stat stat_before, stat_after;
+    if (stat(new_root, &stat_before) == -1)
+        die("stat new root");
+
+    if (chdir(new_root) == -1)
+        die("chdir new root");
+
+    if (syscall(SYS_pivot_root, ".", ".") == -1) {
+        if (errno == EPERM)
+            fprintf(stderr,"vesselbox-init: pivot_root: EPERM - is the seccomp profile applied?\n");
+
+        die("pivot_root");
+    }
+
+    if (umount2(".", MNT_DETACH) == -1)
+        die("umount2 old root");
+
+    if (chdir("/") == -1)
+        die("chdir /");
+
+    /* if the old root is still stacked on top of / (by weird chance) the user
+     * might be able to see the outer filesystem (the vesselbox image). */
+    if (stat("/", &stat_after) == -1)
+        die("stat /");
+
+    if (stat_after.st_dev != stat_before.st_dev) {
+        fprintf(stderr,
+            "vesselbox-init: old root still visible after pivot_root "
+            "(st_dev %lu != %lu), refusing to start\n",
+            (unsigned long)stat_after.st_dev, (unsigned long)stat_before.st_dev);
+        _exit(1);
+    }
+}
+
 static void chroot_into(const char *new_root)
 {
     if (chroot(new_root) == -1)
@@ -485,7 +521,7 @@ static void supervise_child(const char *root, char **cmd)
     if ( isatty(0) )
         ioctl(0, TIOCSCTTY, 0);
 
-    chroot_into(root);
+    pivot_into(root);
 
     go_into_it(MODE_SUPERVISE, cmd);
 }
@@ -1075,7 +1111,7 @@ static void supervise_tenant(const char *root, char **cmd)
     _exit(1);
 }
 
-static void enter_tenant(const char *root, char **cmd)
+static void enter_tenant(char **cmd)
 {
     char src[PATHBUF];
 
@@ -1112,8 +1148,6 @@ static void enter_tenant(const char *root, char **cmd)
 
     close(mount_fd);
 
-    chroot_into(root);
-
     if (setns(pid_fd, CLONE_NEWPID) == -1)
         die("setns pid namespace");
 
@@ -1123,6 +1157,8 @@ static void enter_tenant(const char *root, char **cmd)
         die("setns cgroup namespace");
 
     close(cgroup_fd);
+
+    chroot_into("/");
 
     /* setns(CLONE_NEWPID) applies to children only */
     pid_t child = fork();
@@ -1159,6 +1195,7 @@ int main(int argc, char **argv)
     /* NULL means "no user command" */
     char **cmd = NULL;
 
+    /* 2026-12-16: "enter" does not need the tenant path, but we will see */
     if (argc < 3 || (argc > 3 && strcmp(argv[3], "--") != 0) )
         usage();
 
@@ -1168,7 +1205,7 @@ int main(int argc, char **argv)
     if (strcmp(argv[1], "supervise") == 0 ) {
         supervise_tenant(argv[2], cmd);
     } else if (strcmp(argv[1], "enter") == 0) {
-        enter_tenant(argv[2], cmd);
+        enter_tenant(cmd);
     } else {
         usage();
     }
