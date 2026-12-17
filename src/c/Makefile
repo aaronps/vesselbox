@@ -18,7 +18,7 @@ LDFLAGS ?= -s
 
 BUILD_DIR := build
 
-PROGRAMS = vesselbox-init vesselbox-console
+PROGRAMS = vesselbox-init vesselbox-console chroot-io
 ALPINE_PROGRAMS = alpine-detaching-init
 
 all: $(addprefix $(BUILD_DIR)/,$(PROGRAMS))

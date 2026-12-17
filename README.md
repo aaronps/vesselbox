@@ -25,6 +25,7 @@ Some of these might already work; they just haven't been tested yet.
   - [x] protection against Tenant escape using namespaces
   - [x] protection against Tenant escape using mount
   - [x] protection against Tenant escape using devices
+  - [x] protection against Tenant escape using chroot
   - [x] No dmesg
   - /sys security (fake /sys)
     - [x] /sys modification
@@ -34,11 +35,11 @@ Some of these might already work; they just haven't been tested yet.
     - [ ] reserve resources for supervisor (pids)
     - [ ] create cgroup tree: supervisor, workload/{tenant,dind}
   - /proc security
-    - [ ] current shared networkns: /proc/net leaks sockets on both sides
+    - [x] (accepted) shared networkns /proc/net shows sockets on both sides
     - [ ] review what is seen on /proc/self/mountinfo
     - [ ] review /proc/sys
     - [ ] could vesselbox-init.c's `proc_masks` be inferred from the container?
-  - [ ] Review /tenant/etc/hosts, /tenant/etc/hostname, and /tenant/etc/resolv.conf against symlink tricks
+  - [x] entrypoint: guard read/write operations on tenant-controlled files
 
 - Provisioning
   - [x] Provision from OCI registry

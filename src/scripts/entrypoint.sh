@@ -26,15 +26,13 @@ pre_checks() {
 
 # Merge the container provided /etc/hosts into the vesselbox's one, using a fenced block.
 merge_hosts() {
-    local hosts="$VOLUME_DIR/etc/hosts"
+    local hosts=/etc/hosts
     local begin="# BEGIN vesselbox-managed"
     local end="# END vesselbox-managed"
-
     # keep what the user added outside of the managed block
-    local user_entries=""
-    if [ -f "$hosts" ]; then
-        user_entries=$(awk -v b="$begin" -v e="$end" '$0 == b {inblk=1; next} $0 == e {inblk=0; next} !inblk' "$hosts")
-    fi
+    local user_entries=$(/usr/local/sbin/chroot-io "$VOLUME_DIR" read /etc/hosts 2>/dev/null | \
+        awk -v b="$begin" -v e="$end" '$0 == b {inblk=1; next} $0 == e {inblk=0; next} !inblk'
+    )
 
     {
         echo "$begin"
@@ -43,23 +41,24 @@ merge_hosts() {
         if [ -n "$user_entries" ]; then
             echo "$user_entries"
         fi
-    } > "$hosts"
+    } | /usr/local/sbin/chroot-io "$VOLUME_DIR" write "$hosts"
 }
 
 # Manage /etc/resolv.conf: keep updating it as long as it has the marker.
 merge_resolv() {
-    local resolv="$VOLUME_DIR/etc/resolv.conf"
-
-    if [ -s "$resolv" ]; then
-        grep -q '# Managed-by-vesselbox.' "$resolv" || return 0
+    local resolv=/etc/resolv.conf
+    
+    local current
+    current=$(/usr/local/sbin/chroot-io "$VOLUME_DIR" read "$resolv" 2>/dev/null) || true
+    if [ -n "$current" ] && ! grep -q '# Managed-by-vesselbox.' <<< "$current"; then
+        return 0
     fi
 
-    cat > "$resolv" <<'EOF'
-# Managed-by-vesselbox. Delete this line to manage yourself.
-# To restore vesselbox management, delete or truncate this file.
-EOF
-
-    grep -vE '^[[:space:]]*(#|;|$)' /etc/resolv.conf >> "$resolv" || true
+    {
+        echo '# Managed-by-vesselbox. Delete this line to manage yourself.'
+        echo '# To restore vesselbox management, delete or truncate this file.'
+        grep -vE '^[[:space:]]*(#|;|$)' /etc/resolv.conf || true
+    } | /usr/local/sbin/chroot-io "$VOLUME_DIR" write "$resolv"
 }
 
 setup_cgroups() {
@@ -204,15 +203,15 @@ prepare_volume() {
     # we want the admin to be able to mount things for the tenant at any point
     mount --make-shared $VOLUME_DIR
 
-    cp /etc/hostname $VOLUME_DIR/etc/hostname
+    /usr/local/sbin/chroot-io "$VOLUME_DIR" write /etc/hostname < /etc/hostname
 
     # copy cloud-init only if the folder exists
-    if [ -d "$VOLUME_DIR/var/lib/cloud/seed/nocloud" ]; then
+    if /usr/local/sbin/chroot-io "$VOLUME_DIR" isdir /var/lib/cloud/seed/nocloud; then
         local tenant_hostname
         tenant_hostname=$(cat /etc/hostname)
         printf 'instance-id: %s\nlocal-hostname: %s\n' \
             "$tenant_hostname" "$tenant_hostname" \
-            > "$VOLUME_DIR/var/lib/cloud/seed/nocloud/meta-data"
+            | /usr/local/sbin/chroot-io "$VOLUME_DIR" write /var/lib/cloud/seed/nocloud/meta-data
     fi
 
     merge_resolv
