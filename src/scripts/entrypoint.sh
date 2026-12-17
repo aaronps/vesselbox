@@ -99,9 +99,6 @@ setup_sys_overlay() {
         #    "$VOLUME_DIR/sys/devices/virtual/block/*"
         #    "$VOLUME_DIR/sys/class/scsi_disk/*" 
 
-
-    mount -o remount,rw /sys/fs/cgroup
-    mount --rbind /sys/fs/cgroup "$VOLUME_DIR/sys/fs/cgroup"
 }
 
 # Copy readable attribute files of a sysfs tree, skipping symlinks and unreadable.
@@ -166,7 +163,6 @@ setup_sys_fake() {
 setup_dev() {
     target_dev="$1/dev"
 
-    mkdir -p "$target_dev"
     mount -t tmpfs -o nosuid,noexec,mode=755,size=65536k tmpfs "$target_dev"
 
     cp -a -x /dev/. "$target_dev/"
@@ -183,6 +179,25 @@ setup_dev() {
     # mount -t devpts -o nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=666 devpts "$target_dev/pts"
     mount -t tmpfs -o nosuid,nodev,noexec,relatime,size=65536k shm "$target_dev/shm"
     mount -t mqueue -o nosuid,nodev,noexec,relatime mqueue "$target_dev/mqueue"
+}
+
+setup_run() {
+    # setup tenant /run
+    mount -t tmpfs -o nosuid,nodev,noexec,mode=755,size=64m tmpfs $VOLUME_DIR/run
+    mkdir $VOLUME_DIR/run/lock
+    mount -t tmpfs -o nosuid,nodev,noexec,mode=1777,size=5m tmpfs $VOLUME_DIR/run/lock
+    
+    # Without utmp you won't see 'who's logged in, touch it for best-effort.
+    touch $VOLUME_DIR/run/utmp
+}
+
+delete_non_directory() {
+    while (($# > 0)); do
+        if [ -L "$1" ] || { [ -e "$1" ] && [ ! -d "$1" ]; }; then
+            rm -f "$1"
+        fi
+        shift
+    done
 }
 
 prepare_volume() {
@@ -209,15 +224,10 @@ prepare_volume() {
     # mount -t tmpfs tmpfs $VOLUME_DIR/tmp
 
     # ensure mount directories exists
+    delete_non_directory $VOLUME_DIR/{tmp,run,proc,sys,dev}
     mkdir -p $VOLUME_DIR/{tmp,run,proc,sys,dev}
 
-    # setup tenant /run
-    mount -t tmpfs -o nosuid,nodev,noexec,mode=755,size=64m tmpfs $VOLUME_DIR/run
-    mkdir $VOLUME_DIR/run/lock
-    mount -t tmpfs -o nosuid,nodev,noexec,mode=1777,size=5m tmpfs $VOLUME_DIR/run/lock
-    
-    # Without utmp you won't see 'who's logged in, touch it for best-effort.
-    touch $VOLUME_DIR/run/utmp
+    setup_run
 
     # NOTE: proc is setup in vesselbox-init.c
     # setup_proc
