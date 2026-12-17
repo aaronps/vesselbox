@@ -19,8 +19,7 @@ users:
     plain_text_passwd: vssbox
     lock_passwd: false
     shell: /bin/bash
-    groups: sudo
-    sudo: ALL=(ALL) NOPASSWD:ALL
+    sudo: ALL=(ALL) ALL
 
 write_files:
   - path: /etc/ssh/sshd_config.d/99-root-login.conf

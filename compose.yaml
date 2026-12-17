@@ -16,6 +16,7 @@ volumes:
   almalinux10:
   alpine324:
   alpine325:
+  archlinux:
 
 services:
 
@@ -243,4 +244,23 @@ services:
 
     volumes:
       - alpine325:/tenant
+      - ./dev-cloud-init.yaml:/config/user-data:ro
+
+  archlinux:
+    hostname: archlinux
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+
+    network_mode: bridge
+
+    profiles:
+      - manual
+
+    environment:
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/archlinux:latest --insecure
+
+    volumes:
+      - archlinux:/tenant
       - ./dev-cloud-init.yaml:/config/user-data:ro
