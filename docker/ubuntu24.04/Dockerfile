@@ -52,4 +52,4 @@ preserve_hostname: true
 EOF
 
 RUN systemctl set-default multi-user.target \
- && systemctl mask systemd-resolved.service networkd-dispatcher.service $(systemctl list-unit-files | awk '/\.mount|.automount/{print $1}')
+ && systemctl mask systemd-resolved.service

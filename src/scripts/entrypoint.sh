@@ -322,9 +322,8 @@ if command -v dockerd >/dev/null 2>&1; then
     start_docker
 fi
 
-# Some docs said to add env var container=docker, but I found it works without,
-# we will see.
-# export container=docker
+# container=docker may be used by init systems to detect containerization
+export container=docker
 
 # vesselbox-console runs when needed and will create a fake console
 if [ ! -e /dev/console ]; then

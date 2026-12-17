@@ -49,11 +49,13 @@ COPY <<EOF /etc/cloud/cloud.cfg.d/99-vesselbox.cfg
 datasource_list: [ NoCloud, None ]
 network: { config: disabled }
 preserve_hostname: true
+locale: C.UTF-8
 EOF
 
 # debian comes with a non-empty resolv.conf, we want it to be empty.
 COPY <<EOF /etc/resolv.conf
 EOF
 
-RUN systemctl set-default multi-user.target \
- && systemctl mask $(systemctl list-unit-files '*mount' | awk '/mount/{print $1}')
+RUN systemctl set-default multi-user.target
+
+#  && systemctl mask $(systemctl list-unit-files '*mount' | awk '/mount/{print $1}')

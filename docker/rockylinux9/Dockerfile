@@ -50,5 +50,4 @@ network: { config: disabled }
 preserve_hostname: true
 EOF
 
-RUN systemctl set-default multi-user.target \
- && systemctl mask `systemctl list-unit-files '*mount' | awk '/mount/{print $1}'`
+RUN systemctl set-default multi-user.target

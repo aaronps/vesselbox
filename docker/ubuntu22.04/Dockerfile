@@ -51,5 +51,9 @@ network: { config: disabled }
 preserve_hostname: true
 EOF
 
-RUN systemctl set-default multi-user.target \
- && systemctl mask systemd-resolved.service networkd-dispatcher.service $(systemctl list-unit-files | awk '/\.mount|.automount/{print $1}')
+# Without a default locale file cloud-init's locale module installs locales via apt on first boot.
+COPY <<EOF /etc/default/locale
+LANG=C.UTF-8
+EOF
+
+RUN systemctl set-default multi-user.target

@@ -51,5 +51,14 @@ network: { config: disabled }
 preserve_hostname: true
 EOF
 
+# Without a default locale file cloud-init's locale module installs locales via apt on first boot.
+COPY <<EOF /etc/default/locale
+LANG=C.UTF-8
+EOF
+
 RUN systemctl set-default multi-user.target \
- && systemctl mask systemd-resolved.service systemd-resolved-varlink.socket systemd-resolved-monitor.socket $(systemctl list-unit-files | awk '/\.mount|.automount/{print $1}')
+ && systemctl mask systemd-resolved.service \
+                   systemd-resolved-varlink.socket \
+                   systemd-resolved-monitor.socket \
+                   netplan-configure.service \
+                   tmp.mount

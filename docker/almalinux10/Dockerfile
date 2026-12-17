@@ -48,5 +48,4 @@ preserve_hostname: true
 EOF
 
 RUN systemctl set-default multi-user.target \
- && systemctl unmask systemd-logind.service console-getty.service getty.target \
- && systemctl mask `systemctl list-unit-files '*mount' | awk '/mount/{print $1}'`
+ && systemctl unmask systemd-logind.service console-getty.service getty.target 

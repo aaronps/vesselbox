@@ -66,8 +66,6 @@ network: { config: disabled }
 preserve_hostname: true
 EOF
 
-RUN sed -i 's/^#*rc_sys=.*/rc_sys="docker"/' /etc/rc.conf
-
 # patch alpine's /etc/inittab.
 RUN sed -i 's,^tty,#tty,' /etc/inittab \
  && printf '\nconsole::respawn:/sbin/agetty --noclear console 38400 $TERM\n' >> /etc/inittab
