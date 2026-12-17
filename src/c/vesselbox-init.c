@@ -421,7 +421,7 @@ static void go_into_it(enum run_mode mode, char **cmd)
 static void mask_proc(const char *root)
 {
     static const char *rebind_ro[] = {
-        "/proc/sys/fs/binfmt_misc",
+        "/proc/sys", "/proc/sys/fs/binfmt_misc",
     };
     char line[4096];
     FILE *f;
@@ -432,9 +432,7 @@ static void mask_proc(const char *root)
 
     while (fgets(line, sizeof(line), f)) {
         char mnt[PATHBUF];
-        char type[64];
         char dst[PATHBUF];
-        char *sep;
         size_t i;
 
         if (sscanf(line, "%*d %*d %*s %*s %511s", mnt) != 1)
@@ -444,25 +442,7 @@ static void mask_proc(const char *root)
         if (strncmp(mnt, "/proc/", 6) != 0)
             continue;
 
-        sep = strstr(line, " - ");
-        if (!sep || sscanf(sep + 3, "%63s", type) != 1)
-            continue;
-
         snprintf(dst, sizeof(dst), "%s%s", root, mnt);
-
-        if (strcmp(type, "proc") == 0) {
-            if (mount("proc", dst, "proc",
-                      MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == 0)
-                goto remount;
-
-            if (errno == ENOENT)
-                continue;
-
-            if (errno != ENOTDIR)
-                die("mount proc mask");
-
-            /* filesystems cannot be mounted over files, /proc/sysrq-trigger fallsthrough here */
-        }
 
         if (mount(mnt, dst, NULL, MS_BIND, NULL) == -1) {
             if (errno == ENOENT || errno == ENOTDIR)
@@ -470,7 +450,6 @@ static void mask_proc(const char *root)
             die("bind proc mask");
         }
 
-remount:
         for (i = 0; i < ARRAY_SIZE(rebind_ro); i++) {
             if (strcmp(mnt, rebind_ro[i]) != 0)
                 continue;
