@@ -93,16 +93,6 @@ static const int exit_signals[] = {
     SIGTERM, SIGINT
 };
 
-/* docker's masked and read-only paths below /proc, re-applied to the tenant's
- * fresh procfs (docker's defaults, see moby oci/defaults.go) 
- * NOTE: this needs review, could it be done by reading the current mounts? */
-static const char *proc_masks[] = {
-    "/proc/acpi", "/proc/asound", "/proc/interrupts", "/proc/kcore",
-    "/proc/keys", "/proc/latency_stats", "/proc/sched_debug", "/proc/scsi",
-    "/proc/timer_list", "/proc/timer_stats",
-    "/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys", "/proc/sysrq-trigger",
-};
-
 /* Resolve the signals using docker's numbering (moby SignalMap) */
 #define RT_SIGNAL_MIN 34
 #define RT_SIGNAL_MAX 64
@@ -427,22 +417,81 @@ static void go_into_it(enum run_mode mode, char **cmd)
     _exit(127);
 }
 
-/* bind docker's already masked/read-only paths over the tenant's fresh procfs. */
+/* Re-apply the supervisor's proc masks but enforcing our requirement. */
 static void mask_proc(const char *root)
 {
-    size_t i;
+    static const char *rebind_ro[] = {
+        "/proc/sys/fs/binfmt_misc",
+    };
+    char line[4096];
+    FILE *f;
 
-    for (i = 0; i < ARRAY_SIZE(proc_masks); i++) {
+    f = fopen("/proc/self/mountinfo", "re");
+    if (!f)
+        die("open /proc/self/mountinfo");
+
+    while (fgets(line, sizeof(line), f)) {
+        char mnt[PATHBUF];
+        char type[64];
         char dst[PATHBUF];
+        char *sep;
+        size_t i;
 
-        snprintf(dst, sizeof(dst), "%s%s", root, proc_masks[i]);
+        if (sscanf(line, "%*d %*d %*s %*s %511s", mnt) != 1)
+            continue;
 
-        if (mount(proc_masks[i], dst, NULL, MS_BIND, NULL) == -1) {
+        /* /proc itself is already mounted for the tenant */
+        if (strncmp(mnt, "/proc/", 6) != 0)
+            continue;
+
+        sep = strstr(line, " - ");
+        if (!sep || sscanf(sep + 3, "%63s", type) != 1)
+            continue;
+
+        snprintf(dst, sizeof(dst), "%s%s", root, mnt);
+
+        if (strcmp(type, "proc") == 0) {
+            if (mount("proc", dst, "proc",
+                      MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == 0)
+                goto remount;
+
+            if (errno == ENOENT)
+                continue;
+
+            if (errno != ENOTDIR)
+                die("mount proc mask");
+
+            /* filesystems cannot be mounted over files, /proc/sysrq-trigger fallsthrough here */
+        }
+
+        if (mount(mnt, dst, NULL, MS_BIND, NULL) == -1) {
             if (errno == ENOENT || errno == ENOTDIR)
                 continue;
-            die("mask /proc");
+            die("bind proc mask");
+        }
+
+remount:
+        for (i = 0; i < ARRAY_SIZE(rebind_ro); i++) {
+            if (strcmp(mnt, rebind_ro[i]) != 0)
+                continue;
+
+            if (mount(NULL, dst, NULL,
+                      MS_REMOUNT | MS_BIND | MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC,
+                      NULL) == -1) {
+                if (errno != EINVAL)
+                    die("remount proc mask read-only (bind)");
+
+                if (mount(NULL, dst, NULL,
+                          MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC,
+                          NULL) == -1)
+                    die("remount proc mask read-only");
+            }
+
+            break;
         }
     }
+
+    fclose(f);
 }
 
 static void supervise_child(const char *root, char **cmd)
