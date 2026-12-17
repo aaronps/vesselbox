@@ -26,3 +26,13 @@ write_files:
   - path: /etc/ssh/sshd_config.d/99-root-login.conf
     content: |
       PermitRootLogin yes
+
+runcmd:
+  # this to autoselect sh if no bash... this is for you Alpine
+  - |
+    [ -x /bin/bash ] || for sh_path in /bin/ash /bin/sh; do
+      if [ -x "$sh_path" ]; then
+        usermod -s "$sh_path" vssbox
+        break
+      fi
+    done
