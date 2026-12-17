@@ -79,6 +79,14 @@ setup_cgroups() {
                 ;;
         esac
     done
+
+    # Reserve pids so the tenant cannot starve the supervisor.
+    local pids_max=$(cat /sys/fs/cgroup/pids.max)
+    if [ "$pids_max" != "max" ]; then
+        local tenant_pids=$((pids_max - 64))
+        [ "$tenant_pids" -lt 1 ] && tenant_pids=1
+        echo "$tenant_pids" > /sys/fs/cgroup/tenant/pids.max
+    fi
 }
 
 # work in progress

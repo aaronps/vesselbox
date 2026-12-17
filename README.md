@@ -32,7 +32,7 @@ Some of these might already work; they just haven't been tested yet.
     - [x] Minimize information leak
     - [x] cgroup escape/limit bypass (depends on Docker)
     - [x] /tenant custom cgroup
-    - [ ] reserve resources for supervisor (pids)
+    - [x] reserve resources for supervisor (pids)
     - [ ] create cgroup tree: supervisor, workload/{tenant,dind}
   - /proc security
     - [x] (accepted) shared networkns /proc/net shows sockets on both sides
