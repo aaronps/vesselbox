@@ -314,9 +314,7 @@
 				"sched_rr_get_interval",
 				"sched_rr_get_interval_time64",
 				"sched_setaffinity",
-				"sched_setattr",
 				"sched_setparam",
-				"sched_setscheduler",
 				"sched_yield",
 				"seccomp",
 				"select",
@@ -1155,17 +1153,64 @@
 		},
 		{
 			"names": [
+				"sched_setscheduler"
+			],
+			"action": "SCMP_ACT_ALLOW",
+			"args": [
+				{
+					"index": 1,
+					"value": 0,
+					"op": "SCMP_CMP_EQ"
+				}
+			],
+			"comment": "vesselbox: SCHED_OTHER only; realtime and deadline scheduling are rejected."
+		},
+		{
+			"names": [
+				"sched_setscheduler"
+			],
+			"action": "SCMP_ACT_ALLOW",
+			"args": [
+				{
+					"index": 1,
+					"value": 3,
+					"op": "SCMP_CMP_EQ"
+				}
+			],
+			"comment": "vesselbox: SCHED_BATCH only; realtime and deadline scheduling are rejected."
+		},
+		{
+			"names": [
+				"sched_setscheduler"
+			],
+			"action": "SCMP_ACT_ALLOW",
+			"args": [
+				{
+					"index": 1,
+					"value": 5,
+					"op": "SCMP_CMP_EQ"
+				}
+			],
+			"comment": "vesselbox: SCHED_IDLE only; realtime and deadline scheduling are rejected."
+		},
+		{
+			"names": [
+				"sched_setattr"
+			],
+			"action": "SCMP_ACT_ERRNO",
+			"errnoRet": 1,
+			"comment": "vesselbox: sched_setattr can set SCHED_DEADLINE and its struct argument cannot be filtered."
+		},
+		{
+			"names": [
 				"get_mempolicy",
 				"mbind",
 				"set_mempolicy",
 				"set_mempolicy_home_node"
 			],
-			"action": "SCMP_ACT_ALLOW",
-			"includes": {
-				"caps": [
-					"CAP_SYS_NICE"
-				]
-			}
+			"action": "SCMP_ACT_ERRNO",
+			"errnoRet": 1,
+			"comment": "vesselbox: CAP_SYS_NICE is only for niceness; keep NUMA policy syscalls denied."
 		},
 		{
 			"names": [

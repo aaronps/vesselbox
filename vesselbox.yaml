@@ -13,6 +13,8 @@ services:
 
     cap_add:
       - SYS_ADMIN
+      # let the tenants renice within their confines
+      - SYS_NICE
 
     restart: always
 

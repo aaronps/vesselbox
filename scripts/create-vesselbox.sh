@@ -29,6 +29,7 @@ RESTART=
 CREATE_ARGS=(
     -t
     --cap-add SYS_ADMIN
+    --cap-add SYS_NICE
     --cgroupns=private
     --read-only
     --tmpfs /tmp

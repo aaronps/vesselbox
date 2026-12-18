@@ -81,6 +81,7 @@ static const int allowed_capabilities[] = {
     CAP_NET_BIND_SERVICE,
     CAP_NET_RAW,
     CAP_SYS_CHROOT,
+    CAP_SYS_NICE,
     CAP_AUDIT_WRITE,
 };
 
