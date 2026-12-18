@@ -375,7 +375,8 @@ if [ -n "$WITH_ENTRYPOINT" ] && [ "$SOURCE_KIND" = registry ]; then
     ' > "$INIT_SCRIPT"; then
         die "Failed to write init script $INIT_SCRIPT"
     fi
-    chmod 0500 "$INIT_SCRIPT" \
+    
+    chmod 0555 "$INIT_SCRIPT" \
         || die "Failed to set permissions on init script $INIT_SCRIPT"
 fi
 

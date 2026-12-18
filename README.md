@@ -44,7 +44,7 @@ Some of these might already work; they just haven't been tested yet.
   - [x] Provision from OCI registry
     - [x] Image as root filesystem 
     - [x] Import arbitrary container images as Tenant
-    - [ ] Switch to configured USER on imported images
+    - [x] Switch to configured USER on imported images
   - [x] Provision from OCI file
   - [x] Provision from rootfs file
   - cloud-init

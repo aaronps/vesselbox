@@ -52,6 +52,8 @@
 #include <linux/capability.h>
 #include <linux/securebits.h>
 
+#include "suuser.h"
+
 #define PATHBUF 512
 
 /* /tmp is the container's tmpfs */
@@ -276,7 +278,8 @@ static void setup_bset_capabilities(const int *keep1, size_t keep1len,
     }
 }
 
-static void setup_capabilities(const int *ambient_caps, size_t ambient_caps_len,
+static void setup_capabilities(uid_t uid,
+                               const int *ambient_caps, size_t ambient_caps_len,
                                const int *bounding_caps, size_t bounding_caps_len)
 {
     struct __user_cap_header_struct hdr = {
@@ -296,7 +299,9 @@ static void setup_capabilities(const int *ambient_caps, size_t ambient_caps_len,
 
         data[cap >> 5].effective   |= 1u << (cap & 31);
         data[cap >> 5].permitted   |= 1u << (cap & 31);
-        data[cap >> 5].inheritable |= 1u << (cap & 31);
+        /* non root doesn't inherit */
+        if (uid == 0)
+            data[cap >> 5].inheritable |= 1u << (cap & 31);
     }
 
     if (syscall(SYS_capset, &hdr, data) == -1)
@@ -305,9 +310,10 @@ static void setup_capabilities(const int *ambient_caps, size_t ambient_caps_len,
     if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) == -1)
         die("PR_CAP_AMBIENT_CLEAR_ALL");
 
-    for (i = 0; i < ambient_caps_len; i++)
-        if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_RAISE, ambient_caps[i], 0, 0) == -1)
-            die("PR_CAP_AMBIENT_RAISE");
+    if (uid == 0)
+        for (i = 0; i < ambient_caps_len; i++)
+            if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_RAISE, ambient_caps[i], 0, 0) == -1)
+                die("PR_CAP_AMBIENT_RAISE");
 }
 
 static void pivot_into(const char *new_root)
@@ -384,9 +390,26 @@ static void go_into_it(enum run_mode mode, char **cmd)
     // if (prctl(PR_SET_SECUREBITS, SECBIT_NOROOT) == -1)
     //     die("PR_SET_SECUREBITS");
 
-    setup_capabilities(allowed_capabilities, ARRAY_SIZE(allowed_capabilities),
+    bool have_user = false;
+    struct suuser tenant_user = {0};
+
+    if (mode == MODE_SUPERVISE && !cmd) {
+        int loaded = suuser_load_from_init(candidates[0][0], &tenant_user);
+
+        if (loaded < 0)
+            _exit(1);
+
+        have_user = loaded > 0;
+    }
+
+    setup_capabilities(tenant_user.uid,
+                       allowed_capabilities, ARRAY_SIZE(allowed_capabilities),
                        extra_bounding_capabilities, ARRAY_SIZE(extra_bounding_capabilities));
+
     cleanup_environment();
+
+    if (have_user && suuser_apply(&tenant_user) == -1)
+        _exit(1);
 
     int first_errno = 0;
     int last_errno = 0;
@@ -777,7 +800,7 @@ static bool run_tenant_helper(const char *root, bool kill_them, int *result)
         if (setns(TENANT_NS_PID_FD, CLONE_NEWPID) == -1)
             _exit(255);
 
-        setup_capabilities(helper_capabilities, 1, 0, 0);
+        setup_capabilities(0, helper_capabilities, 1, 0, 0);
 
         cleanup_environment();
 

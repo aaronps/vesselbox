@@ -26,6 +26,9 @@ all: $(addprefix $(BUILD_DIR)/,$(PROGRAMS))
 # only the alpine images need this one
 $(ALPINE_PROGRAMS): %: $(BUILD_DIR)/%
 
+$(BUILD_DIR)/vesselbox-init: vesselbox-init.c suuser.c suuser.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ vesselbox-init.c suuser.c
+
 $(BUILD_DIR)/%: %.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
