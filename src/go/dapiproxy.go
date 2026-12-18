@@ -21,6 +21,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -125,6 +127,10 @@ func (m mapper) mapHostConfig(hostConfig map[string]any) error {
 			}
 
 			if kind, _ := mount["Type"].(string); kind != "bind" {
+				if err := m.remapMountVolumeOptions(mount); err != nil {
+					return err
+				}
+
 				continue
 			}
 
@@ -225,28 +231,136 @@ func (m mapper) unmapEntries(entries []any, key string) {
 	}
 }
 
+func (m mapper) unmapVolumeDocument(doc any) {
+	switch value := doc.(type) {
+	case []any:
+		for _, entry := range value {
+			m.unmapVolumeDocument(entry)
+		}
+
+	case map[string]any:
+		if volumes, ok := value["Volumes"].([]any); ok {
+			m.unmapVolumeDocument(volumes)
+		}
+
+		if options, ok := value["Options"].(map[string]any); ok {
+			for key, entry := range options {
+				if text, ok := entry.(string); ok {
+					options[key] = m.hostPathToTenant(text)
+				}
+			}
+		}
+	}
+}
+
 // prefixes the paths of a container create request.
-func (m mapper) remapContainersCreateRequest(body []byte) ([]byte, error) {
-	if len(bytes.TrimSpace(body)) == 0 {
-		return body, nil
-	}
-
-	var doc map[string]any
-	if err := decodeJson(body, &doc); err != nil {
-		return nil, err
-	}
-
+func (m mapper) remapContainersCreate(doc map[string]any) error {
 	hostConfig, ok := doc["HostConfig"].(map[string]any)
 	if !ok {
-		return body, nil
+		return nil
 	}
 
-	if err := m.mapHostConfig(hostConfig); err != nil {
-		return nil, err
-	}
-
-	return encode(doc)
+	return m.mapHostConfig(hostConfig)
 }
+
+func (m mapper) remapVolumesCreate(doc map[string]any) error {
+	if driver, ok := doc["Driver"].(string); ok && driver != "" && driver != "local" {
+		return errors.New("driver is not allowed")
+	}
+
+	opts, ok := doc["DriverOpts"].(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	return m.remapVolumeDriverOpts(opts)
+}
+
+func (m mapper) remapVolumeDriverOpts(opts map[string]any) error {
+	if len(opts) == 0 {
+		return nil
+	}
+
+	for key := range opts {
+		switch key {
+		case "type", "device", "o":
+		default:
+			return fmt.Errorf("option %q is not allowed", key)
+		}
+	}
+
+	switch kind, _ := opts["type"].(string); kind {
+	case "":
+		return errors.New("type= is missing")
+
+	case "nfs", "nfs4":
+		return nil
+
+	case "tmpfs":
+		opts["device"] = "tmpfs"
+		return nil
+
+	case "none", "ext4":
+		return m.remapVolumeDevice(opts)
+
+	default:
+		return fmt.Errorf("type=%s is not allowed", kind)
+	}
+}
+
+// translates the path in device= into the tenant view.
+func (m mapper) remapVolumeDevice(opts map[string]any) error {
+	device, ok := opts["device"].(string)
+	if !ok || !strings.HasPrefix(device, "/") {
+		return errors.New("device= is not a path")
+	}
+
+	mapped, err := m.tenantPathToHost(device)
+	if err != nil {
+		return simpleError{msg: "device= is forbidden", cause: err}
+	}
+
+	opts["device"] = mapped
+	return nil
+}
+
+// handle --mount type=volume entry
+func (m mapper) remapMountVolumeOptions(mount map[string]any) error {
+	if kind, _ := mount["Type"].(string); kind != "volume" {
+		return nil
+	}
+
+	volumeOptions, ok := mount["VolumeOptions"].(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	driverConfig, ok := volumeOptions["DriverConfig"].(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	if name, ok := driverConfig["Name"].(string); ok && name != "" && name != "local" {
+		return errors.New("driver is not allowed")
+	}
+
+	options, ok := driverConfig["Options"].(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	return m.remapVolumeDriverOpts(options)
+}
+
+// msg is for user, cause is for the log
+type simpleError struct {
+	msg   string
+	cause error
+}
+
+func (e simpleError) Error() string { return e.msg }
+
+func (e simpleError) Unwrap() error { return e.cause }
 
 type dockerProxy struct {
 	mapper *mapper
@@ -254,40 +368,105 @@ type dockerProxy struct {
 }
 
 func (p *dockerProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodPost && apiPath(r.URL.Path) == "/containers/create" {
-		p.handleContainersCreate(w, r)
+	path := apiPath(r.URL.Path)
+
+	if strings.HasPrefix(path, "/plugins") {
+		http.Error(w, "plugins are not allowed", http.StatusForbidden)
 		return
+	}
+
+	var newBody []byte
+	var err error
+
+	if r.Method == http.MethodPost {
+		var doc map[string]any
+
+		switch path {
+		case "/containers/create":
+			doc, err = readJsonRequest(r)
+			if err == nil {
+				err = p.mapper.remapContainersCreate(doc)
+			}
+
+		case "/volumes/create":
+			doc, err = readJsonRequest(r)
+			if err == nil {
+				err = p.mapper.remapVolumesCreate(doc)
+			}
+		}
+
+		if err == nil && doc != nil {
+			newBody, err = encode(doc)
+		}
+
+		if err != nil {
+			logRefusal(err)
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+
+	if newBody != nil {
+		r.Body = io.NopCloser(bytes.NewReader(newBody))
+		r.ContentLength = int64(len(newBody))
+		r.Header.Set("Content-Length", strconv.Itoa(len(newBody)))
 	}
 
 	p.proxy.ServeHTTP(w, r)
 }
 
-func (p *dockerProxy) handleContainersCreate(w http.ResponseWriter, r *http.Request) {
+func readJsonRequest(r *http.Request) (map[string]any, error) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "vesselbox-dapiproxy: reading body: "+err.Error(), http.StatusBadRequest)
-		return
+		return nil, fmt.Errorf("reading body: %w", err)
 	}
 
-	rewritten, err := p.mapper.remapContainersCreateRequest(body)
-	if err != nil {
-		logRefusal(err)
-		http.Error(w, "vesselbox-dapiproxy: "+err.Error(), http.StatusBadRequest)
-		return
+	var doc map[string]any
+	if err := decodeJson(bytes.TrimSpace(body), &doc); err != nil {
+		return nil, fmt.Errorf("reading body: %w", err)
 	}
 
-	r.Body = io.NopCloser(bytes.NewReader(rewritten))
-	r.ContentLength = int64(len(rewritten))
-	r.Header.Set("Content-Length", strconv.Itoa(len(rewritten)))
-
-	p.proxy.ServeHTTP(w, r)
+	return doc, nil
 }
 
 func (p *dockerProxy) modifyResponse(res *http.Response) error {
-	if res.StatusCode != http.StatusOK || res.Request == nil || !isContainerRead(res.Request) {
+	if res.Request == nil {
 		return nil
 	}
 
+	path := apiPath(res.Request.URL.Path)
+
+	switch {
+	case path == "/containers/json" ||
+		(strings.HasPrefix(path, "/containers/") &&
+			strings.HasSuffix(path, "/json") &&
+			strings.Count(path, "/") == 3):
+
+		if res.StatusCode != http.StatusOK {
+			return nil
+		}
+
+		return remapResponseBody(res, func(doc any) {
+			p.mapper.unmapResponseDocument(doc)
+		})
+
+	case path == "/volumes" || strings.HasPrefix(path, "/volumes/"):
+		// create, inspect and list all return a volume document.
+		// prune too, but its document has no options and passes untouched.
+		if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated {
+			return nil
+		}
+
+		return remapResponseBody(res, func(doc any) {
+			p.mapper.unmapVolumeDocument(doc)
+		})
+	}
+
+	return nil
+}
+
+// decodes a JSON response, applies fn and re-encodes it.
+func remapResponseBody(res *http.Response, fn func(doc any)) error {
 	body, err := io.ReadAll(res.Body)
 	res.Body.Close()
 	res.Body = io.NopCloser(bytes.NewReader(body))
@@ -301,7 +480,7 @@ func (p *dockerProxy) modifyResponse(res *http.Response) error {
 		return nil
 	}
 
-	p.mapper.unmapResponseDocument(doc)
+	fn(doc)
 
 	out, err := encode(doc)
 	if err != nil {
@@ -397,18 +576,6 @@ func isVersion(s string) bool {
 	}
 
 	return true
-}
-
-func isContainerRead(r *http.Request) bool {
-	p := apiPath(r.URL.Path)
-
-	if p == "/containers/json" {
-		return true
-	}
-
-	return strings.HasPrefix(p, "/containers/") &&
-		strings.HasSuffix(p, "/json") &&
-		strings.Count(p, "/") == 3
 }
 
 func envOr(name, fallback string) string {

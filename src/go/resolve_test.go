@@ -610,20 +610,17 @@ func TestFailClosedOnUnresolvableRoot(t *testing.T) {
 }
 
 // FR-16: the create request keeps everything but the mapped source fields.
-func TestRemapContainersCreateRequest(t *testing.T) {
+func TestRemapContainersCreate(t *testing.T) {
 	root := newTenant(t)
 	m := mapperFor(root)
 
-	body := []byte(`{"Image":"debian:13","Env":["A=B"],"HostConfig":{"Binds":["/vbspec/exists:/d:ro"],"Mounts":[{"Type":"bind","Source":"/vbspec/abs-file","Target":"/f"}],"Devices":[{"PathOnHost":"/vbspec/abs-file","PathInContainer":"/dev/x"}]}}`)
-
-	rewritten, err := m.remapContainersCreateRequest(body)
-	if err != nil {
-		t.Fatalf("remapContainersCreateRequest: %v", err)
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(`{"Image":"debian:13","Env":["A=B"],"HostConfig":{"Binds":["/vbspec/exists:/d:ro"],"Mounts":[{"Type":"bind","Source":"/vbspec/abs-file","Target":"/f"}],"Devices":[{"PathOnHost":"/vbspec/abs-file","PathInContainer":"/dev/x"}]}}`), &doc); err != nil {
+		t.Fatalf("fixture is not JSON: %v", err)
 	}
 
-	var doc map[string]any
-	if err := json.Unmarshal(rewritten, &doc); err != nil {
-		t.Fatalf("result is not JSON: %v", err)
+	if err := m.remapContainersCreate(doc); err != nil {
+		t.Fatalf("remapContainersCreate: %v", err)
 	}
 
 	if doc["Image"] != "debian:13" {
@@ -647,13 +644,22 @@ func TestRemapContainersCreateRequest(t *testing.T) {
 		t.Fatalf("Device: %v", got)
 	}
 
-	if bytes.Contains(rewritten, []byte(`"/vbspec/`)) || bytes.Contains(rewritten, []byte(`"/tenant`)) {
-		t.Fatalf("result still contains a tenant-view or tenant-rooted source: %s", rewritten)
+	out, err := encode(doc)
+	if err != nil {
+		t.Fatalf("encode: %v", err)
 	}
 
-	loopBody := []byte(`{"HostConfig":{"Binds":["/vbspec/loop:/d"]}}`)
-	if body, err := m.remapContainersCreateRequest(loopBody); err == nil || body != nil {
-		t.Fatalf("loop request: got %q, %v; want a refusal", body, err)
+	if bytes.Contains(out, []byte(`"/vbspec/`)) || bytes.Contains(out, []byte(`"/tenant`)) {
+		t.Fatalf("result still contains a tenant-view or tenant-rooted source: %s", out)
+	}
+
+	var loopDoc map[string]any
+	if err := json.Unmarshal([]byte(`{"HostConfig":{"Binds":["/vbspec/loop:/d"]}}`), &loopDoc); err != nil {
+		t.Fatalf("fixture is not JSON: %v", err)
+	}
+
+	if err := m.remapContainersCreate(loopDoc); err == nil {
+		t.Fatal("loop request: want a refusal")
 	} else if class := refusalClass(t, err); class != refusalLoop {
 		t.Fatalf("loop request: class %q", class)
 	}
