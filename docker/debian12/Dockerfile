@@ -57,5 +57,3 @@ COPY <<EOF /etc/resolv.conf
 EOF
 
 RUN systemctl set-default multi-user.target
-
-#  && systemctl mask $(systemctl list-unit-files '*mount' | awk '/mount/{print $1}')

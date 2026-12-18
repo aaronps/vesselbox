@@ -57,5 +57,3 @@ EOF
 
 RUN systemctl set-default multi-user.target \
  && systemctl mask tmp.mount
-
-#  && systemctl mask $(systemctl list-unit-files '*mount' | awk '/mount/{print $1}')
