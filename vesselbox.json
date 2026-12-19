@@ -1,4 +1,5 @@
 {
+	"comment": "vesselbox seccomp v0.9.0",
 	"defaultAction": "SCMP_ACT_ERRNO",
 	"defaultErrnoRet": 1,
 	"archMap": [

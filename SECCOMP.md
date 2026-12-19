@@ -9,7 +9,7 @@ extra rules to allow vesselbox bootstrapping and tightening some security.
 - Upstream: `https://github.com/moby/profiles/blob/main/seccomp/default.json`
   sha256 `3320527d4568265ac97a077609b1bfd4cfd0d789eeb9239b7e094b1526675406`
 - Derived: `vesselbox.json`
-  sha256 `494a754f39283ffb189eaf9f16cbb6b9a3b4beb37103df90dbadcce86815bf2a`
+  sha256 `6e07d07032eb335769821061a0395c92de8773c905807cd76c2b1f2aa32de16f`
 
 ## Changes from the default profile
 
