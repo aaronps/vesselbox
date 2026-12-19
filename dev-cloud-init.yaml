@@ -14,17 +14,22 @@ users:
     hashed_passwd: $6$Xj0opslAu7RO7Ctp$2w777yH9MJ8FsHoJHr8iuFLgilaXe22b2DE9t9xyza6pd6UdqMZWKPvvSzHAej3bUGxnJZD0qc9ONXIqRi.Vq/
     lock_passwd: false
 
-  - name: vssbox
-    # for the lazy:
-    plain_text_passwd: vssbox
+  - name: vessel
+    # for the lazy: use plain text, for the rest `openssl passwd -6`
+    # plain_text_passwd: vessel
+    hashed_password: $6$Ik9oltgypZaAx4GX$gmczEMCRr25m5WOT6ZbDzZKryUJxI5BhY/Z2UByKZqHoGUTn/z0GLx0NK1hpjVyDRUiS4SwlKRcGfbmmD21T01
+
     lock_passwd: false
     shell: /bin/bash
-    sudo: ALL=(ALL) ALL
+    
+    # some cloud providers gives password-less sudo, you decided between the two lines
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    # sudo: ALL=(ALL) ALL
 
 write_files:
   - path: /etc/ssh/sshd_config.d/99-root-login.conf
     content: |
-      PermitRootLogin yes
+      PermitRootLogin prohibit-password
 
 runcmd:
   # this to autoselect sh if no bash... this is for you Alpine
