@@ -173,6 +173,7 @@ setup_dev() {
     mount -t tmpfs -o nosuid,noexec,mode=755,size=65536k tmpfs "$target_dev"
 
     cp -a -x /dev/. "$target_dev/"
+    rm -f "$target_dev/fuse"
     
     # special case: console
     [ -e /dev/console ] && {

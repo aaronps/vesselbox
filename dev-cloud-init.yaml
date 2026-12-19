@@ -17,7 +17,7 @@ users:
   - name: vessel
     # for the lazy: use plain text, for the rest `openssl passwd -6`
     # plain_text_passwd: vessel
-    hashed_password: $6$Ik9oltgypZaAx4GX$gmczEMCRr25m5WOT6ZbDzZKryUJxI5BhY/Z2UByKZqHoGUTn/z0GLx0NK1hpjVyDRUiS4SwlKRcGfbmmD21T01
+    hashed_password: $6$79pteNebJvGLJp5P$CV59XDlRrF7lIJBy8j.JXNb4FL9FtxDi/zGLi7BdGJmIrqg0/H4muVh8F6PKa3wXpvA/PWB9S7J5Haw7xWCjp.
 
     lock_passwd: false
     shell: /bin/bash

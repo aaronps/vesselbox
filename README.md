@@ -68,12 +68,11 @@ Some of these might already work; they just haven't been tested yet.
   - [x] Dind and docker processes invisible to Tenant
   - [x] Restrict privileged mode
   - [x] any `host` namespace is `tenant` namespace
-  - [ ] What happens if docker networks overlap with the vesselbox container network?
   - Volume protection
     - [x] Bind mounts on container creation limited to Tenant volume
     - [x] Protection against malicious symlinks on Tenant mounts
     - [ ] TOCTOU race on bind mounts
-    - [ ] What about custom volumes `docker volume create -o`
+    - [x] Custom volumes limited to Tenant volume
 
 - Operations
   - [ ] Automated GitHub builds
@@ -138,37 +137,6 @@ flowchart LR
     end
 ```
 
-## Build
-
-### 1. Build the vesselbox image
-
-    docker buildx build . -f docker/vesselbox/Dockerfile -t vesselbox/vesselbox:latest
-
-### 2. Build an environment image
-
-> **NOTE**: Using the docker output might require a custom builder in older docker
-> versions, for example creating it with `docker buildx create --name custom --driver=docker-container`
-> and using it by adding the argument `--builder=custom` where `custom` is the
-> name you decide.
-
-Example for Ubuntu 24.04, saved to `dist/ubuntu24.04.docker.tar`:
-
-    docker buildx build \
-        --output type=docker,dest=dist/ubuntu24.04.docker.tar,compression=gzip \
-        -t vesselbox/ubuntu:24.04 \
-        --progress=plain \
-        docker/ubuntu24.04
-
-Other buildx output examples:
-
-- push to a container registry as an image, depends if you use a custom builder or the default:
-  - default builder: `--output type=registry,name=localhost:5000/vesselbox/ubuntu:24.04,compression=gzip`
-  - custom builder: `--output type=registry,registry.insecure=true,name=host.docker.internal:5000/vesselbox/ubuntu:24.04,compression=gzip`
-
-- to a rootfs file:
-  `--output type=tar,dest=dist/ubuntu24.04.rootfs.tar`
-
-Building environment images supports some customizations, check the Dockerfiles.
 
 ## Use
 
@@ -198,7 +166,7 @@ services:
   
     environment:
       # options for vesselbox-setup
-      - VESSELBOX_SETUP=--registry=registry:5000/vesselbox/ubuntu:26.04 --insecure
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:26.04
 
     # forward at least port 22 for ssh.
     ports:
@@ -289,17 +257,20 @@ scripts/create-vesselbox.sh mybox dist/ubuntu24.04.docker.tar --port 2222:22 --s
 After the environment is created, start it with `docker start mybox`, on this
 example, connect to port 2222.
 
-### Docker inside an environment (dind variant)
+## Building from source
 
-Build the bootstrap image with `--target dind` (name it vesselbox/vesselbox:dind).
-In that variant dockerd runs in the bootstrap and a docker socket is mounted onto
-the tenant. The tenant has to install his own docker-cli, and the tenant root may
-want to modify the docker socket group/permissions.
+The supervisor image is easy to build with docker:
+```sh
+docker build . -f docker/vesselbox/Dockerfile -t ghcr.io/aaronps/vesselbox/vesselbox:latest
+
+# dind variant
+docker build . -f docker/vesselbox/Dockerfile -t ghcr.io/aaronps/vesselbox/vesselbox:dind --target dind
+```
 
 ## Known limitations (needs review/recheck)
 
-- docker/containerd/podman and such won't run inside vesselbox "tenant" environments.
-- Systemd units requiring special operations or capabilities won't work. Disable these
+- The tenant is restricted and can't run docker/containerd/podman, use the `dind` variant for that and install the docker client inside.
+- Systemd units requiring special operations may not start due to low privileges. On the prebuilt environment images we add configuration and most of them will work.
   units or remove the special feature requirement from them.
 - If a deployment needs a filesystem mounted (for example an NFS volume), the
   operator/admin has to mount it externally, you cannot mount things in these

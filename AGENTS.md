@@ -4,9 +4,11 @@ vesselbox runs lightweight, VPS-like environments inside containers. A bootstrap
 
 - In the `dind` variant, `dockerd` runs in the bootstrap, so the tenant only needs to install `docker-ce-cli`.
 - `docker compose exec` enters the bootstrap container; append `vesselbox-tenant` to run commands inside the tenant.
+- local customizations for development/test or exposing ports goes into `compose.override.yaml` (git ignored)
 
 ## Invariants
 
+- Before every new request, explain what you have to do first and wait for my go.
 - never allow `sys_admin` or `mknod` to the tenant.
 - The seccomp profile is always required on every vesselbox container.
 - Stop and ask before writing workarounds, loosening constraints, or changing architecture.

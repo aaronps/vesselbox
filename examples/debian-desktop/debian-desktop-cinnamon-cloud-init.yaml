@@ -1,0 +1,94 @@
+#cloud-config
+# Headless Cinnamon desktop on the debian13 environment using TigerVNC.
+# VNC listens on port 5900 (display :0), user vessel, password vessel.
+# noVNC listens on port 6080: http://<host>:6080/vnc.html
+# Use instead of dev-cloud-init.yaml.
+
+ssh_pwauth: true
+
+apt:
+  preserve_sources_list: true
+
+users:
+  - name: root
+    # root
+    hashed_passwd: $6$Xj0opslAu7RO7Ctp$2w777yH9MJ8FsHoJHr8iuFLgilaXe22b2DE9t9xyza6pd6UdqMZWKPvvSzHAej3bUGxnJZD0qc9ONXIqRi.Vq/
+    lock_passwd: false
+
+  - name: vessel
+    # vessel
+    hashed_passwd: $6$79pteNebJvGLJp5P$CV59XDlRrF7lIJBy8j.JXNb4FL9FtxDi/zGLi7BdGJmIrqg0/H4muVh8F6PKa3wXpvA/PWB9S7J5Haw7xWCjp.
+    lock_passwd: false
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-root-login.conf
+    content: |
+      PermitRootLogin prohibit-password
+
+  - path: /etc/profile.d/electron-no-sandbox.sh
+    permissions: '0644'
+    content: |
+      export ELECTRON_DISABLE_SANDBOX=1
+      export MOZ_DISABLE_CONTENT_SANDBOX=1
+
+  - path: /etc/systemd/system/novnc.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=noVNC web client for the TigerVNC desktop
+      After=tigervncserver@:0.service
+      Wants=tigervncserver@:0.service
+
+      [Service]
+      ExecStart=/usr/bin/websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900
+      Restart=on-failure
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - |
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+
+    apt-get -o Acquire::Retries=5 update
+    apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+      cinnamon-desktop-environment gnome-terminal \
+      tigervnc-standalone-server tigervnc-tools \
+      novnc python3-websockify \
+      dbus-x11 xauth xfonts-base x11-xserver-utils libgl1-mesa-dri \
+      fonts-dejavu-core fonts-noto-core \
+      firefox-esr chromium
+
+    # Chromium needs --no-sandbox without user namespaces (tenant has no sys_admin).
+    mkdir -p /etc/chromium.d
+    cat > /etc/chromium.d/vesselbox <<'EOF'
+    export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"
+    EOF
+
+    grep -q '^ELECTRON_DISABLE_SANDBOX=' /etc/environment 2>/dev/null \
+      || echo 'ELECTRON_DISABLE_SANDBOX=1' >> /etc/environment
+    grep -q '^MOZ_DISABLE_CONTENT_SANDBOX=' /etc/environment 2>/dev/null \
+      || echo 'MOZ_DISABLE_CONTENT_SANDBOX=1' >> /etc/environment
+
+    # VNC display :0 maps to port 5900.
+    printf ':0=vessel\n' > /etc/tigervnc/vncserver.users
+
+    install -d -o vessel -g vessel -m 755 /home/vessel/.config
+    install -d -o vessel -g vessel -m 700 /home/vessel/.config/tigervnc
+    cat > /home/vessel/.config/tigervnc/config <<'EOF'
+    geometry=1920x1080
+    localhost=no
+    securitytypes=VncAuth
+    alwaysshared
+    session=cinnamon
+    EOF
+
+    printf 'vessel\n' | tigervncpasswd -f > /home/vessel/.config/tigervnc/passwd
+    chmod 600 /home/vessel/.config/tigervnc/passwd
+    chown -R vessel:vessel /home/vessel/.config
+
+    systemctl daemon-reload
+    systemctl enable --now tigervncserver@:0.service novnc.service

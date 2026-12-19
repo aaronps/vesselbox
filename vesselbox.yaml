@@ -1,12 +1,15 @@
 services:
   vesselbox:
-    image: vesselbox/vesselbox
+    image: 127.0.0.1:5000/ghcr.io/aaronps/vesselbox/vesselbox:latest
     
     read_only: true
 
     # we need /tmp
     tmpfs:
       - /tmp
+
+    devices:
+      - /dev/fuse:/dev/fuse
 
     security_opt:
       - seccomp=vesselbox.json
@@ -58,7 +61,7 @@ services:
     extends:
       service: vesselbox
 
-    image: vesselbox/vesselbox:dind
+    image: 127.0.0.1:5000/ghcr.io/aaronps/vesselbox/vesselbox:dind
 
     cap_add:
       - NET_ADMIN

@@ -52,6 +52,7 @@
 #include <linux/capability.h>
 #include <linux/securebits.h>
 
+#include "lxcfs.h"
 #include "suuser.h"
 
 #define PATHBUF 512
@@ -548,6 +549,8 @@ static void supervise_child(const char *root, char **cmd)
     if (mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL) == -1)
         die("mount / slave");
 
+    setup_lxcfs(root);
+
     snprintf(path, sizeof(path), "%s/sys/fs/cgroup", root);
     if (mkdir(path, 0755) == -1 && errno != EEXIST)
         die("mkdir /sys/fs/cgroup");
@@ -967,6 +970,8 @@ static void detach_console(void)
 
 static void supervise_tenant(const char *root, char **cmd)
 {
+    start_lxcfs();
+
     const char *spec = getenv("VESSELBOX_SIGNAL");
     
     tenant_signal = parse_signal(spec);

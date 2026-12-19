@@ -1,0 +1,163 @@
+#cloud-config
+# Headless XFCE Wayland desktop (labwc + wayvnc) with noVNC web access.
+# VNC listens on port 5900, noVNC on http://host:6080/vnc.html
+# user vessel, password vessel.
+#   ./arch-desktop-wayland-cloud-init-novnc.yaml:/config/user-data:ro
+
+ssh_pwauth: true
+
+users:
+  - name: root
+    # root
+    hashed_passwd: $6$Xj0opslAu7RO7Ctp$2w777yH9MJ8FsHoJHr8iuFLgilaXe22b2DE9t9xyza6pd6UdqMZWKPvvSzHAej3bUGxnJZD0qc9ONXIqRi.Vq/
+    lock_passwd: false
+
+  - name: vessel
+    # for the lazy: use plain text, for the rest `openssl passwd -6`
+    # plain_text_passwd: vessel
+    hashed_passwd: $6$79pteNebJvGLJp5P$CV59XDlRrF7lIJBy8j.JXNb4FL9FtxDi/zGLi7BdGJmIrqg0/H4muVh8F6PKa3wXpvA/PWB9S7J5Haw7xWCjp.
+
+    lock_passwd: false
+    shell: /bin/bash
+
+    sudo: ALL=(ALL) NOPASSWD:ALL
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-root-login.conf
+    content: |
+      PermitRootLogin prohibit-password
+
+  # Chromium cannot use its sandbox without sys_admin/user namespaces.
+  - path: /etc/chromium-flags.conf
+    permissions: '0644'
+    content: |
+      --no-sandbox
+
+  # Electron apps (VS Code, etc.) need the same treatment, globally.
+  - path: /etc/profile.d/electron-no-sandbox.sh
+    permissions: '0644'
+    content: |
+      export ELECTRON_DISABLE_SANDBOX=1
+
+  # wlroots headless output starts at 1280x720; set the XFCE desktop size.
+  - path: /usr/local/bin/wayland-set-resolution
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      for i in $(seq 1 100); do
+        if [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+          wlr-randr --output HEADLESS-1 --custom-mode 1920x1080 && exit 0
+        fi
+        sleep 0.1
+      done
+      exit 0
+
+  # XFCE's lock action and Ctrl+Alt+L call xflock4; use gtklock on Wayland.
+  - path: /usr/local/bin/xflock4
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      exec gtklock
+
+  - path: /etc/systemd/system/wayland-desktop.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=Headless XFCE Wayland desktop (labwc)
+
+      [Service]
+      User=vessel
+      Group=vessel
+      Environment=HOME=/home/vessel
+      Environment=XDG_RUNTIME_DIR=/run/user/1000
+      Environment=WAYLAND_DISPLAY=wayland-0
+      Environment=WLR_BACKENDS=headless
+      Environment=WLR_RENDERER=pixman
+      Environment=WLR_LIBINPUT_NO_DEVICES=1
+      Environment=ELECTRON_DISABLE_SANDBOX=1
+      ExecStartPre=+/bin/sh -c 'install -d -o vessel -g vessel -m 0700 /run/user/1000; rm -f /run/user/1000/wayland-0 /run/user/1000/wayland-0.lock'
+      ExecStart=/usr/bin/startxfce4 --wayland
+      ExecStartPost=/usr/local/bin/wayland-set-resolution
+      Restart=on-failure
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/wayvnc.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=WayVNC server
+      After=wayland-desktop.service
+      Requires=wayland-desktop.service
+
+      [Service]
+      User=vessel
+      Group=vessel
+      Environment=HOME=/home/vessel
+      Environment=XDG_RUNTIME_DIR=/run/user/1000
+      Environment=WAYLAND_DISPLAY=wayland-0
+      ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && exit 0; sleep 0.2; done; exit 1'
+      ExecStart=/usr/bin/wayvnc 0.0.0.0 5900
+      Restart=on-failure
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/novnc.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=noVNC web client for the Wayland VNC desktop
+      After=wayvnc.service
+      Wants=wayvnc.service
+
+      [Service]
+      ExecStart=/opt/websockify/run --web=/opt/novnc 0.0.0.0:6080 127.0.0.1:5900
+      Restart=on-failure
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - |
+    set -e
+    pacman -Syu --noconfirm
+    pacman -S --needed --noconfirm \
+      labwc wayvnc wlr-randr gtklock xorg-xwayland xfce4 xfce4-goodies xfce4-terminal \
+      firefox chromium code dbus xorg-xauth ttf-dejavu noto-fonts pam curl tar
+
+    # noVNC + websockify are not packaged in Arch; fetch upstream releases.
+    mkdir -p /opt/novnc /opt/websockify
+    curl -fsSL --retry 5 https://github.com/novnc/noVNC/archive/refs/tags/v1.6.0.tar.gz \
+      | tar xz -C /opt/novnc --strip-components=1
+    curl -fsSL --retry 5 https://github.com/novnc/websockify/archive/refs/tags/v0.13.0.tar.gz \
+      | tar xz -C /opt/websockify --strip-components=1
+    chmod 755 /opt/websockify/run
+
+    grep -q '^ELECTRON_DISABLE_SANDBOX=' /etc/environment 2>/dev/null \
+      || echo 'ELECTRON_DISABLE_SANDBOX=1' >> /etc/environment
+
+    install -d -o vessel -g vessel -m 700 \
+      /home/vessel/.config/wayvnc /home/vessel/.config/xfce4/labwc
+
+    cat > /home/vessel/.config/wayvnc/config <<'EOF'
+    address=0.0.0.0
+    port=5900
+    enable_auth=false
+    EOF
+
+    cat > /home/vessel/.config/xfce4/labwc/environment <<'EOF'
+    XKB_DEFAULT_LAYOUT=us
+    XKB_DEFAULT_MODEL=pc104
+    XCURSOR_THEME=Adwaita
+    EOF
+
+    chown -R vessel:vessel /home/vessel/.config
+
+    # Keep the user runtime dir (Wayland socket) alive without an active login.
+    loginctl enable-linger vessel
+    for i in $(seq 1 50); do [ -d /run/user/1000 ] && break; sleep 0.1; done
+
+    systemctl daemon-reload
+    systemctl enable --now wayland-desktop.service wayvnc.service novnc.service
