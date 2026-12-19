@@ -9,7 +9,7 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/vesselbox/ubuntu:26.04
+      - VESSELBOX_SETUP=--registry=${REGISTRY-ghcr.io}/aaronps/vesselbox/ubuntu:26.04
       - VESSELBOX_DISK=/disk.img
     
     # bind the file to the VESSELBOX_DISK path

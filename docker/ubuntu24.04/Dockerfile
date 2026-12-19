@@ -53,3 +53,7 @@ EOF
 
 RUN systemctl set-default multi-user.target \
  && systemctl mask systemd-resolved.service
+
+RUN mkdir -p /etc/systemd/system/service.d
+# common context is provided by --build-context common=docker/common
+COPY --from=common --chmod=644 systemd/service.d/99-vesselbox.conf /etc/systemd/system/service.d/99-vesselbox.conf

@@ -33,8 +33,8 @@ services:
       - dev
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
-      # - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.24 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/ubuntu:24.04 --insecure
+      # - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/alpine:3.24 --insecure
 
     volumes:
       - dev:/tenant
@@ -69,7 +69,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:22.04 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/ubuntu:22.04 --insecure
 
     volumes:
       - ubuntu2204:/tenant
@@ -88,7 +88,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:24.04 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/ubuntu:24.04 --insecure
 
     volumes:
       - ubuntu2404:/tenant
@@ -107,7 +107,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/ubuntu:26.04 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/ubuntu:26.04 --insecure
 
     volumes:
       - ubuntu2604:/tenant
@@ -126,7 +126,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/debian:13 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/debian:13 --insecure
 
     volumes:
       - debian13:/tenant
@@ -145,7 +145,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/debian:12 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/debian:12 --insecure
 
     volumes:
       - debian12:/tenant
@@ -164,7 +164,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/rockylinux:9 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/rockylinux:9 --insecure
 
     volumes:
       - rockylinux9:/tenant
@@ -183,7 +183,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/rockylinux:10 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/rockylinux:10 --insecure
 
     volumes:
       - rockylinux10:/tenant
@@ -202,7 +202,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/almalinux:10 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/almalinux:10 --insecure
 
     volumes:
       - almalinux10:/tenant
@@ -221,7 +221,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.24 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/alpine:3.24 --insecure
 
     volumes:
       - alpine324:/tenant
@@ -240,7 +240,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/alpine:3.25 --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/alpine:3.25 --insecure
 
     volumes:
       - alpine325:/tenant
@@ -259,7 +259,7 @@ services:
       - manual
 
     environment:
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/vesselbox/archlinux:latest --insecure
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/archlinux:latest --insecure
 
     volumes:
       - archlinux:/tenant

@@ -29,7 +29,8 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE
     apk update \
  && apk add gcc make musl-dev
 
-COPY src/c /src
+# src context is provided by --build-context src=src
+COPY --from=src c /src
 
 RUN make -C /src alpine-detaching-init
 
