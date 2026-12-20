@@ -12,7 +12,7 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/gitea/gitea:28.4.0 --with-entrypoint
+      - VESSELBOX_SETUP=--registry=docker.io/gitea/gitea:28.4.0 --with-entrypoint
 
     # ports:
     #   - 3000:3000

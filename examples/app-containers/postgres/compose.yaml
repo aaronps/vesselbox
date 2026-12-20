@@ -12,7 +12,7 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/library/postgres:19 --with-entrypoint
+      - VESSELBOX_SETUP=--registry=docker.io/library/postgres:19 --with-entrypoint
       - POSTGRES_PASSWORD=vesselbox
 
     # ports:

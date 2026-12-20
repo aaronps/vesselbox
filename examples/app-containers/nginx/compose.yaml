@@ -13,7 +13,7 @@ services:
 
     environment:
       # options for vesselbox-setup, the command goes on the command line
-      - VESSELBOX_SETUP=--registry=${REGISTRY-docker.io}/library/nginx:alpine --with-entrypoint
+      - VESSELBOX_SETUP=--registry=docker.io/library/nginx:alpine --with-entrypoint
 
     # ports:
     #   - 80:80
