@@ -86,7 +86,6 @@ One container, two layers. The bootstrap stays container PID 1, builds the tenan
 environment, and spawns its entrypoint with dropped capabilities as PID 1 of the
 *nested* namespace:
 
-
 ```mermaid
 ---
 config:
@@ -180,28 +179,23 @@ services:
 
 ```
 
-1. When the environment is new, initialize it:
+1. Initialize new environment:
    ```sh
    docker compose run --rm --entrypoint vesselbox-setup mybox init
    ```
 
-   If is not new, ensure it is stopped then reinitialize it:
-   ```sh
-   docker compose run --rm --entrypoint vesselbox-setup mybox reinit
-   ```
-
-2. Start it as a service:
+2. Start as a service:
    ```sh
    docker compose up -d mybox
    ```
 
-   Alternatively you could run it directly, for one-of tests, and you can login
-   directly without ssh:
+   Alternatively run it with console attached, for one-of tests, you can login
+   directly on the console:
    ```sh
    docker compose run --rm -P mybox
    ```
 
-   You can also run an environment without starting systemd:
+   Another option is to run it with a custom command:
    ```sh
    docker compose run --rm mybox cat /etc/os-release
    ```
@@ -271,7 +265,6 @@ docker build . -f docker/vesselbox/Dockerfile -t ghcr.io/aaronps/vesselbox/vesse
 
 - The tenant is restricted and can't run docker/containerd/podman, use the `dind` variant for that and install the docker client inside.
 - Systemd units requiring special operations may not start due to low privileges. On the prebuilt environment images we add configuration and most of them will work.
-  units or remove the special feature requirement from them.
 - If a deployment needs a filesystem mounted (for example an NFS volume), the
   operator/admin has to mount it externally, you cannot mount things in these
   environments.
