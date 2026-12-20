@@ -191,13 +191,13 @@ fi
 
 case $COMMAND in
     init)
-        [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; use reinit to wipe and init, or overwrite to extract over it"
+        [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; ensure it is stopped and use \`reinit\` to wipe and init."
         ;;
     clone)
-        [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; use reclone to wipe and clone"
+        [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; ensure it is stopped and use \`reclone\` to wipe and clone."
         ;;
     overwrite)
-        echo "WARNING: extracting over existing data, mixed content can produce a broken environment"
+        echo "WARNING: extracting over existing data, mixed content can produce a broken environment."
         ;;
 esac
 
