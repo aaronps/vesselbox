@@ -1,6 +1,6 @@
 services:
   vesselbox:
-    image: 127.0.0.1:5000/ghcr.io/aaronps/vesselbox/vesselbox:latest
+    image: ghcr.io/aaronps/vesselbox/vesselbox:latest
     
     read_only: true
 
@@ -61,7 +61,7 @@ services:
     extends:
       service: vesselbox
 
-    image: 127.0.0.1:5000/ghcr.io/aaronps/vesselbox/vesselbox:dind
+    image: ghcr.io/aaronps/vesselbox/vesselbox:dind
 
     cap_add:
       - NET_ADMIN
