@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#define _GNU_SOURCE
+
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -24,6 +26,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <sched.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -31,6 +34,7 @@
 
 #include "cgroup.h"
 #include "dind.h"
+#include "lxcfs.h"
 
 #define PATHBUF 512
 
@@ -192,6 +196,20 @@ void start_dind_server(void)
                     strerror(errno));
             _exit(1);
         }
+
+        if (unshare(CLONE_NEWNS) == -1) {
+            fprintf(stderr, "vesselbox-init: dockerd unshare mount namespace: %s\n",
+                    strerror(errno));
+            _exit(1);
+        }
+
+        if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) == -1) {
+            fprintf(stderr, "vesselbox-init: dockerd make mounts private: %s\n",
+                    strerror(errno));
+            _exit(1);
+        }
+
+        setup_lxcfs("/");
 
         if (setsid() == -1)
             _exit(1);
