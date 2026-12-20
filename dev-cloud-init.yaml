@@ -15,14 +15,15 @@ users:
     lock_passwd: false
 
   - name: vessel
-    # for the lazy: use plain text, for the rest `openssl passwd -6`
+    # for the lazy: use plain text, for non lazy `openssl passwd -6`
     # plain_text_passwd: vessel
     hashed_passwd: $6$79pteNebJvGLJp5P$CV59XDlRrF7lIJBy8j.JXNb4FL9FtxDi/zGLi7BdGJmIrqg0/H4muVh8F6PKa3wXpvA/PWB9S7J5Haw7xWCjp.
 
     lock_passwd: false
+    # without shell it will use the distro default, many of them is just sh which is ugly
     shell: /bin/bash
     
-    # some cloud providers gives password-less sudo, you decided between the two lines
+    # some cloud providers gives password-less sudo, you decided between these two lines
     sudo: ALL=(ALL) NOPASSWD:ALL
     # sudo: ALL=(ALL) ALL
 
@@ -32,7 +33,7 @@ write_files:
       PermitRootLogin prohibit-password
 
 runcmd:
-  # this to autoselect sh if no bash... this is for you Alpine
+  # this to autoselect sh if no bash... this is for you Alpine!
   - |
     [ -x /bin/bash ] || for sh_path in /bin/ash /bin/sh; do
       if [ -x "$sh_path" ]; then

@@ -23,6 +23,7 @@ NAME=
 IMAGE=
 PORTS=()
 RESTART=
+INSECURE=
 
 # fixed options for the environment container; the name options, the signal
 # options, the ports and the restart policy are appended to these below
@@ -31,6 +32,7 @@ CREATE_ARGS=(
     --cap-add SYS_ADMIN
     --cap-add SYS_NICE
     --cgroupns=private
+    --device /dev/fuse:/dev/fuse
     --read-only
     --tmpfs /tmp
 )
@@ -53,6 +55,11 @@ while [ $# -ge 1 ]; do case $1 in
         shift
         ;;
 
+    --insecure)
+        INSECURE=1
+        shift
+        ;;
+
     --systemd)
         CREATE_ARGS+=(-e VESSELBOX_SIGNAL=SIGRTMIN+3)
         shift
@@ -70,16 +77,17 @@ while [ $# -ge 1 ]; do case $1 in
         ;;
 
     --help)
-        echo "Usage: $(basename $0) NAME IMAGE_FILE [--systemd|--signal SIGNAL] [--port HOST:CONTAINER]... [--restart]"
+        echo "Usage: $(basename $0) NAME IMAGE [--systemd|--signal SIGNAL] [--port HOST:CONTAINER]... [--restart] [--insecure]"
         echo ""
         echo "Create a vesselbox environment using docker."
         echo ""
         echo "  NAME        name for the vesselbox, shared with the volume, container and hostname"
-        echo "  IMAGE_FILE  container image file"
+        echo "  IMAGE       registry image reference to provision from (e.g. ghcr.io/aaronps/vesselbox/ubuntu:24.04)"
         echo "  --systemd   force using the systemd exit signal to stop the environment"
         echo "  --signal SIGNAL  use signal SIGNAL to stop the environment (default is autodetect systemd)"
         echo "  --port HOST:CONTAINER  forward a port, may be repeated (e.g. --port 2222:22)"
         echo "  --restart   create the container with --restart always"
+        echo "  --insecure  allow insecure registry connections when pulling the image"
         echo "  --help      show this help message"
         echo ""
         echo "If you need to forward more ports after creation, stop the environment"
@@ -102,9 +110,7 @@ while [ $# -ge 1 ]; do case $1 in
 esac done
 
 test -n "$NAME" || { echo "NAME is required (see --help)"; exit 1; }
-test -n "$IMAGE" || { echo "IMAGE_FILE is required (see --help)"; exit 1; }
-test -f "$IMAGE" || { echo "Image file not found: $IMAGE"; exit 1; }
-IMAGE=$(readlink -f "$IMAGE")
+test -n "$IMAGE" || { echo "IMAGE is required (see --help)"; exit 1; }
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SECCOMP="$SCRIPT_DIR/../seccomp/vesselbox.json"
@@ -112,7 +118,8 @@ test -f "$SECCOMP" || { echo "Seccomp profile not found: $SECCOMP"; exit 1; }
 
 # --- volume: initialize or reuse ---
 
-INIT_ARGS=(init --image=/image.docker.tar)
+INIT_ARGS=(init "--registry=$IMAGE")
+[ -n "$INSECURE" ] && INIT_ARGS+=(--insecure)
 RUN_INIT=1
 
 if docker volume inspect "$NAME" > /dev/null 2>&1; then
@@ -141,10 +148,10 @@ if [ -n "$RUN_INIT" ]; then
     docker run --rm \
         --cap-add SYS_ADMIN \
         --security-opt "seccomp=$SECCOMP" \
+        --device /dev/fuse:/dev/fuse \
         --read-only \
         --tmpfs /tmp \
         -v "$NAME:/tenant" \
-        -v "$IMAGE:/image.docker.tar:ro" \
         --entrypoint vesselbox-setup \
         vesselbox/vesselbox \
         "${INIT_ARGS[@]}"

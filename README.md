@@ -136,7 +136,6 @@ flowchart LR
     end
 ```
 
-
 ## Use
 
 ### Using docker compose
@@ -235,17 +234,18 @@ services:
 
 ### Using docker
 
-I always use compose for vesselbox, but it is possible to just use docker.
+I always use compose for vesselbox, but it is possible to just use just docker.
 
 Use `scripts/create-vesselbox.sh` to create an environment:
 ```sh
-scripts/create-vesselbox.sh mybox dist/ubuntu24.04.docker.tar --port 2222:22 --systemd --restart
+scripts/create-vesselbox.sh mybox ghcr.io/aaronps/vesselbox/ubuntu:24.04 --port 2222:22 --restart
 ```
 
 - `mybox` is the volume, the container and the hostname of the environment.
+- `ghcr.io/aaronps/vesselbox/ubuntu:24.04` image reference to provision from.
 - `--port HOST:CONTAINER` forwards ports and may be repeated.
 - `--restart` creates the container with `--restart always`.
-- `--systemd` use this when the environment uses systemd.
+- `--insecure` allows pulling from insecure registries.
 - `--signal VALUE` sends a custom signal to stop the environment.
 
 After the environment is created, start it with `docker start mybox`, on this
