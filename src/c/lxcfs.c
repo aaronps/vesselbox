@@ -67,6 +67,7 @@ void start_lxcfs(void)
             _exit(1);
 
         execl("/usr/bin/lxcfs", "lxcfs", "-f",
+              "--enable-cfs",
               "--runtime-dir=/tmp/lxcfs",
               "-p", "/tmp/lxcfs/pidfile",
               "/var/lib/lxcfs", (char *)NULL);
@@ -119,7 +120,8 @@ void setup_lxcfs(const char *root)
         bind_lxcfs_file(src, dst);
     }
 
-    snprintf(src, sizeof(src), "/var/lib/lxcfs/sys/devices/system/cpu/online");
-    snprintf(dst, sizeof(dst), "%s/sys/devices/system/cpu/online", root);
-    bind_lxcfs_file(src, dst);
+    // disable online, let's see how it works
+    // snprintf(src, sizeof(src), "/var/lib/lxcfs/sys/devices/system/cpu/online");
+    // snprintf(dst, sizeof(dst), "%s/sys/devices/system/cpu/online", root);
+    // bind_lxcfs_file(src, dst);
 }
