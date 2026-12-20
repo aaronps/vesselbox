@@ -36,7 +36,7 @@ runcmd:
   - |
     [ -x /bin/bash ] || for sh_path in /bin/ash /bin/sh; do
       if [ -x "$sh_path" ]; then
-        usermod -s "$sh_path" vssbox
+        usermod -s "$sh_path" vessel
         break
       fi
     done
