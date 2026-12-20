@@ -64,7 +64,9 @@ merge_resolv() {
 setup_cgroups() {
     mount -o remount,rw /sys/fs/cgroup
 
-    mkdir -p /sys/fs/cgroup/supervisor /sys/fs/cgroup/tenant
+    mkdir -p /sys/fs/cgroup/supervisor \
+             /sys/fs/cgroup/tenant/main \
+             /sys/fs/cgroup/tenant/dind
 
     local proc
     for proc in $(cat /sys/fs/cgroup/cgroup.procs); do
@@ -76,6 +78,17 @@ setup_cgroups() {
         case " $avail " in
             *" $ctrl "*)
                 echo "+$ctrl" > /sys/fs/cgroup/cgroup.subtree_control
+                ;;
+        esac
+    done
+
+    # main and dind are the places where processes live; delegate controllers
+    # before anything moves into the tenant tree.
+    avail=$(cat /sys/fs/cgroup/tenant/cgroup.controllers)
+    for ctrl in cpu cpuset io memory pids; do
+        case " $avail " in
+            *" $ctrl "*)
+                echo "+$ctrl" > /sys/fs/cgroup/tenant/cgroup.subtree_control
                 ;;
         esac
     done
@@ -279,34 +292,6 @@ setup_docker() {
     mount -t tmpfs -o ro,mode=000 tmpfs "$VOLUME_DIR/var/lib/docker"
 }
 
-start_docker() {
-
-    setsid dockerd \
-        --data-root=/var/lib/docker \
-        --exec-root=/run/docker \
-        --pidfile=/run/docker.pid \
-        --host=unix:///run/docker.sock \
-        --default-runtime=vesselbox \
-        --add-runtime=vesselbox=/usr/local/sbin/vesselbox-runtime \
-        </dev/null &
-
-    # this solution is temporary (lol), just the initial approach to get things going.
-    setsid vesselbox-dapiproxy </dev/null &
-
-    local i
-    for i in $(seq 1 100); do
-        [ -S /run/vesselbox-docker.sock ] && break
-        sleep 0.1
-    done
-
-    if [ -S /run/vesselbox-docker.sock ]; then
-        touch "$VOLUME_DIR/run/docker.sock"
-        mount --bind /run/vesselbox-docker.sock "$VOLUME_DIR/run/docker.sock"
-    else
-        echo "vesselbox: docker api proxy did not come up, docker is unavailable" >&2
-    fi
-}
-
 pre_checks
 
 setup_cgroups
@@ -320,7 +305,6 @@ prepare_volume
 
 if command -v dockerd >/dev/null 2>&1; then
     setup_docker
-    start_docker
 fi
 
 # container=docker may be used by init systems to detect containerization

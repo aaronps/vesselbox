@@ -52,6 +52,8 @@
 #include <linux/capability.h>
 #include <linux/securebits.h>
 
+#include "cgroup.h"
+#include "dind.h"
 #include "lxcfs.h"
 #include "suuser.h"
 
@@ -61,8 +63,6 @@
 #define TENANT_NS_MNT_FD 100
 #define TENANT_NS_PID_FD 101
 #define TENANT_NS_CGROUP_FD 102
-
-#define TENANT_CGROUP_PROCS "/sys/fs/cgroup/tenant/cgroup.procs"
 
 enum run_mode {
     MODE_SUPERVISE,
@@ -916,46 +916,6 @@ static bool save_namespace_handles(pid_t pid)
     return true;
 }
 
-static int move_pid_to_cgroup(pid_t pid, const char *path)
-{
-    FILE *f = fopen(path, "we");
-    if (!f)
-        return -1;
-
-    int ret = fprintf(f, "%d\n", (int)pid);
-    int saved_errno = errno;
-    
-    // this checked fclose is actually VERY important
-    if (fclose(f) != 0)
-        return -1;
-
-    if (ret < 0) {
-        errno = saved_errno;
-        return -1;
-    }
-
-    return 0;
-}
-
-/* if the tenant enabled subtree controllers we create a cgroup and put us in it */
-static void move_enter_pid_to_cgroup(pid_t pid)
-{
-    static const char enter_dir[] = "/sys/fs/cgroup/tenant/vesselbox";
-    static const char enter_procs[] = "/sys/fs/cgroup/tenant/vesselbox/cgroup.procs";
-
-    if (move_pid_to_cgroup(pid, TENANT_CGROUP_PROCS) == 0)
-        return;
-
-    if (errno != EBUSY)
-        die("write tenant cgroup.procs");
-
-    if (mkdir(enter_dir, 0755) == -1 && errno != EEXIST)
-        die("mkdir tenant enter cgroup");
-
-    if (move_pid_to_cgroup(pid, enter_procs) == -1)
-        die("write tenant enter cgroup.procs");
-}
-
 /* detach the console so the tenant can use it */
 static void detach_console(void)
 {
@@ -971,6 +931,10 @@ static void detach_console(void)
 static void supervise_tenant(const char *root, char **cmd)
 {
     start_lxcfs();
+
+    bool dind_ready = false;
+    if (has_dockerd())
+        dind_ready = start_dind_proxy(root);
 
     const char *spec = getenv("VESSELBOX_SIGNAL");
     
@@ -1017,7 +981,7 @@ static void supervise_tenant(const char *root, char **cmd)
     if (pid == 0) {
         close(sync_sock[0]);
         
-        if (move_pid_to_cgroup(0, TENANT_CGROUP_PROCS) == -1)
+        if (move_pid_to_cgroup(0, TENANT_MAIN_CGROUP_PROCS) == -1)
             die("vesselbox-init: child self-move to cgroup");
     
         if (unshare(CLONE_NEWCGROUP) == -1)
@@ -1064,6 +1028,9 @@ static void supervise_tenant(const char *root, char **cmd)
     }
 
     close(sync_sock[0]);
+
+    if (dind_ready)
+        start_dind_server();
 
     /* created after the clone so the fd cannot leak into the tenant */
     int sfd = signalfd(-1, &block, SFD_CLOEXEC | SFD_NONBLOCK);
@@ -1197,7 +1164,9 @@ static void enter_tenant(char **cmd)
         _exit(1);
     }
 
-    move_enter_pid_to_cgroup(getpid());
+    const char *cgroup_error = move_enter_pid_to_cgroup(getpid());
+    if (cgroup_error)
+        die(cgroup_error);
 
     /* setns needs CAP_SYS_ADMIN */
     if (setns(mount_fd, CLONE_NEWNS) == -1)

@@ -128,7 +128,6 @@ RUN mkdir -p /var/lib/docker
 
 RUN mv /usr/bin/runc /usr/bin/runc.real \
  && ln -s /usr/local/sbin/vssbox-container-shim /usr/bin/runc \
- && ln -s vssbox-container-shim /usr/local/sbin/vesselbox-runtime \
  && ln -s vssbox-container-shim /usr/local/sbin/vesselbox-dapiproxy
 
 # docker packages may add groups; re-cleanup

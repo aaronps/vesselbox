@@ -33,7 +33,7 @@ Some of these might already work; they just haven't been tested yet.
     - [x] cgroup escape/limit bypass (depends on Docker)
     - [x] /tenant custom cgroup
     - [x] reserve resources for supervisor (pids)
-    - [ ] create cgroup tree: supervisor, workload/{tenant,dind}
+    - [x] create cgroup tree: supervisor, tenant/{main,dind}
   - /proc security
     - [x] (accepted) shared networkns /proc/net shows sockets on both sides
     - [x] /proc/self/mountinfo shows the host path used for bind mounts. use virtual disk if you care.
