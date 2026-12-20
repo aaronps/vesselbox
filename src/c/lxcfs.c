@@ -52,6 +52,9 @@ void start_lxcfs(void)
         die("fork lxcfs");
 
     if (pid == 0) {
+        if (setsid() == -1)
+            die("setsid lxcfs");
+
         int fd = open("/dev/null", O_RDONLY);
         if (fd == -1)
             _exit(1);
@@ -60,7 +63,6 @@ void start_lxcfs(void)
         if (fd > STDERR_FILENO)
             close(fd);
 
-        /* keep lxcfs output in the container log, not in a file */
         if (dup2(STDOUT_FILENO, STDERR_FILENO) == -1)
             _exit(1);
 
