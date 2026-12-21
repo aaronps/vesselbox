@@ -8,133 +8,20 @@ remote VPS: systemd boots and installed packages persist across restarts.
 > [!NOTE]
 > vesselbox is in pre-release development. You are welcome to test it and share feedback.
 
-## Roadmap
+## Quick Start
 
-Some of these might already work; they just haven't been tested yet.
-
-- Containers
-  - [x] Supervisor / Tenant split
-  - [x] Exec into Supervisor
-  - [x] Exec into Tenant
-  - [x] cpu, memory, pids limits
-  - [x] Customizable Tenant "boot" command
-  - [ ] Device binding for Tenant
-  - [ ] Multiple volume or mounts on different folders.
-
-- Container Security
-  - [x] protection against Tenant escape using namespaces
-  - [x] protection against Tenant escape using mount
-  - [x] protection against Tenant escape using devices
-  - [x] protection against Tenant escape using chroot
-  - [x] No dmesg
-  - /sys security (fake /sys)
-    - [x] /sys modification
-    - [x] Minimize information leak
-    - [x] cgroup escape/limit bypass (depends on Docker)
-    - [x] /tenant custom cgroup
-    - [x] reserve resources for supervisor (pids)
-    - [x] create cgroup tree: supervisor, tenant/{main,dind}
-  - /proc security
-    - [x] (accepted) shared networkns /proc/net shows sockets on both sides
-    - [x] /proc/self/mountinfo shows the host path used for bind mounts. use virtual disk if you care.
-    - [x] Stricter reapply of /proc masks on the Tenant.
-  - [x] entrypoint: guard read/write operations on tenant-controlled files
-
-- Provisioning
-  - [x] Provision from OCI registry
-    - [x] Image as root filesystem 
-    - [x] Import arbitrary container images as Tenant
-    - [x] Switch to configured USER on imported images
-  - [x] Provision from OCI file
-  - [x] Provision from rootfs file
-  - cloud-init
-    - [x] Basic support
-    - [x] Configured modules are good enough.
-
-- Storage / Persistence
-  - [x] Docker and bind mount volumes
-  - [x] Simple Virtual Disks (loop devices)
-
-- dind support
-  - [x] Basic dind support
-  - [x] dind storage using Tenant storage
-  - [ ] Compose support
-  - [ ] Buildkit support
-  - [ ] Verify mounts on boot
-  - [ ] Start dind after Tenant
-  - [ ] Supervise dind on vesselbox-init
-
-- dind Security
-  - [x] Dind and docker processes invisible to Tenant
-  - [x] Restrict privileged mode
-  - [x] any `host` namespace is `tenant` namespace
-  - Volume protection
-    - [x] Bind mounts on container creation limited to Tenant volume
-    - [x] Protection against malicious symlinks on Tenant mounts
-    - [ ] TOCTOU race on bind mounts
-    - [x] Custom volumes limited to Tenant volume
-
-- Operations
-  - [ ] Automated GitHub builds
-  - [ ] Unified vesselbox CLI
-  - [ ] Helm chart
-  - [ ] Kubernetes manifests
-
-## Architecture
-
-One container, two layers. The bootstrap stays container PID 1, builds the tenant's
-environment, and spawns its entrypoint with dropped capabilities as PID 1 of the
-*nested* namespace:
-
-```mermaid
----
-config:
-  layout: elk
----
-flowchart LR
-    admin ~~~ container ~~~ out_tenant
-
-    exec_admin --> container
-    exec_tenant --> tenant
-
-    ssh --> tenant
-    http --> tenant
-    other --> tenant
-
-    subgraph admin[Admin user]
-      exec_admin(["exec bash/sh"])
-      exec_tenant(["exec vesselbox-tenant"])
-    end
-
-    subgraph container["Container · Admin (CAP_SYS_ADMIN · seccomp · read-only)"]
-
-        supervisor["vesselbox-init (Supervisor)"]
-
-        subgraph tenant["Tenant · Isolated Namespace · Dropped Caps"]
-            systemd["systemd (PID 1)"]
-            sshd
-            user_services["User Services"]
-            ai_agents["AI Agents"]
-        end
-
-        storage[("Persistent Volume")]
-
-        supervisor --> tenant
-
-        systemd --> sshd
-        systemd --> user_services
-        systemd --> ai_agents
-
-        storage --- tenant
-        
-    end
-
-    subgraph out_tenant[External User]
-      ssh([ssh])
-      http([http])
-      other([other])
-    end
+1. Download and extract the package from [Releases](https://github.com/aaronps/vesselbox/releases) (not released yet)
+2. Edit the options in `compose.yaml` ensure you expose it on a free port
+3. Use these commands:
+```sh
+docker compose run --rm --entrypoint vesselbox-setup mybox init
+docker compose up -d mybox
+ssh -p 12345 vessel@localhost
 ```
+
+To run multiple environments: add a volume for each, duplicate the existing service
+and update its values (at least: service name, hostname, exposed port, and volumes).
+Inter-service communication works using their hostnames.
 
 ## Use
 
@@ -165,6 +52,7 @@ services:
     environment:
       # options for vesselbox-setup
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:26.04
+      # - VESSELBOX_USER=vessel
 
     # forward at least port 22 for ssh.
     ports:
