@@ -1,0 +1,37 @@
+#cloud-config
+
+ssh_pwauth: true
+
+apk_repos:
+  preserve_repositories: true
+
+apt:
+  preserve_sources_list: true
+
+users:
+  - name: root
+    hashed_passwd: __ROOT_HASH__
+    lock_passwd: __ROOT_LOCK__
+    ssh_authorized_keys: [__USER_SSH_KEY__]
+
+  - name: __USER_NAME__
+    hashed_passwd: __USER_HASH__
+    lock_passwd: __USER_LOCK__
+    ssh_authorized_keys: [__USER_SSH_KEY__]
+    shell: /bin/bash
+    sudo: __USER_SUDO__
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-root-login.conf
+    content: |
+      PermitRootLogin __SSH_ROOTLOGIN__
+
+runcmd:
+  # this to autoselect sh if no bash... this is for you Alpine!
+  - |
+    [ -x /bin/bash ] || for sh_path in /bin/ash /bin/sh; do
+      if [ -x "$sh_path" ]; then
+        usermod -s "$sh_path" __USER_NAME__
+        break
+      fi
+    done

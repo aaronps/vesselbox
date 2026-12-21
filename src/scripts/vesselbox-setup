@@ -17,6 +17,7 @@ set -eo pipefail
 
 VOLUME_DIR=/tenant
 CONFIG_DIR=/config
+USER_DATA_TEMPLATE=/usr/share/vesselbox/user-data.tpl
 
 COMMAND=
 SOURCE_KIND=
@@ -27,9 +28,8 @@ WITH_ENTRYPOINT=
 CLONE_ORIGIN=
 TARGET_EMPTY=1
 LOST_FOUND=
-CONFIG_ENTRIES=
 
-SEED_DIR="$VOLUME_DIR/var/lib/cloud/seed/nocloud"
+SEED_DIR=/var/lib/cloud/seed/nocloud
 
 die() {
     echo "$*"
@@ -62,6 +62,14 @@ usage() {
     echo "  VESSELBOX_SETUP       Default options, space separated, options only, e.g."
     echo "                        --insecure --registry=quay.io/aaa/bbb:123"
     echo "  VESSELBOX_DISK        Disk image file to mount for the tenant"
+    echo "  VESSELBOX_USER        Login user created by the default user-data (vessel)"
+    echo "  VESSELBOX_PASSWORD    Password for the login user; prompts if unset"
+    echo "  VESSELBOX_PASSWORD_HASH  Pre-hashed password for the login user"
+    echo "  VESSELBOX_ROOT_PASSWORD  Root password; locked if unset"
+    echo "  VESSELBOX_ROOT_PASSWORD_HASH  Pre-hashed root password"
+    echo "  VESSELBOX_SSH_KEY     SSH public key for root and the login user"
+    echo "  VESSELBOX_SSH_ROOTLOGIN  PermitRootLogin value (prohibit-password)"
+    echo "  VESSELBOX_SUDO_NOPASSWD  Set to false to require a password for sudo"
     echo ""
     echo "Examples:"
     echo "  $(basename "$0") init --registry=myregistry.com/myimage:latest"
@@ -69,6 +77,140 @@ usage() {
     echo "  $(basename "$0") overwrite --image=/path/to/image.tar"
     echo "  $(basename "$0") clone --clone-source=/mnt"
     echo "  $(basename "$0") reclone --clone-source=/images/old.disk"
+}
+
+prompt_password() {
+    local first second
+
+    while :; do
+        printf 'Password for %s: ' "${VESSELBOX_USER:-vessel}" >&2
+        if ! IFS= read -r -s first; then
+            printf '\n' >&2
+            return 1
+        fi
+        printf '\n' >&2
+        if [ -z "$first" ]; then
+            printf 'Password cannot be empty.\n' >&2
+            continue
+        fi
+
+        printf 'Confirm password: ' >&2
+        if ! IFS= read -r -s second; then
+            printf '\n' >&2
+            return 1
+        fi
+        printf '\n' >&2
+
+        if [ "$first" = "$second" ]; then
+            VESSELBOX_PASSWORD=$first
+            unset first second
+            return 0
+        fi
+        printf 'Passwords do not match.\n' >&2
+    done
+}
+
+setup_cloud_init() {
+    chroot-io "$VOLUME_DIR" isdir "$SEED_DIR" || return 0
+
+    if [ -f "$CONFIG_DIR/user-data" ]; then
+        [ -r "$CONFIG_DIR/user-data" ] \
+            || die "$CONFIG_DIR/user-data is not readable; make it readable and run again"
+        chroot-io "$VOLUME_DIR" write "$SEED_DIR/user-data" < "$CONFIG_DIR/user-data" || return 1
+        return 0
+    fi
+
+    if [ -n "${VESSELBOX_PASSWORD:-}" ] && [ -n "${VESSELBOX_PASSWORD_HASH:-}" ]; then
+        die "Set only one of VESSELBOX_PASSWORD and VESSELBOX_PASSWORD_HASH"
+    fi
+
+    if [ -n "${VESSELBOX_ROOT_PASSWORD:-}" ] && [ -n "${VESSELBOX_ROOT_PASSWORD_HASH:-}" ]; then
+        die "Set only one of VESSELBOX_ROOT_PASSWORD and VESSELBOX_ROOT_PASSWORD_HASH"
+    fi
+
+    if [ -z "${VESSELBOX_PASSWORD:-}" ] && [ -z "${VESSELBOX_PASSWORD_HASH:-}" ] \
+        && [ -z "${VESSELBOX_SSH_KEY:-}" ]; then
+        if [ ! -t 0 ]; then
+            die "VESSELBOX_PASSWORD, VESSELBOX_PASSWORD_HASH or VESSELBOX_SSH_KEY must be set in non-interactive mode; run again from a terminal or set one of them"
+        fi
+        prompt_password \
+            || die "Could not read password; run again from a terminal or set VESSELBOX_PASSWORD"
+    fi
+
+    local user_name user_hash user_lock user_key user_sudo root_hash root_lock root_login
+
+    user_name=${VESSELBOX_USER:-vessel}
+
+    if [ -n "${VESSELBOX_PASSWORD_HASH:-}" ]; then
+        user_hash=$VESSELBOX_PASSWORD_HASH
+        user_lock=false
+    elif [ -n "${VESSELBOX_PASSWORD:-}" ]; then
+        user_hash=$(printf '%s' "$VESSELBOX_PASSWORD" | mkpasswd) || return 1
+        user_lock=false
+    else
+        user_hash='!'
+        user_lock=true
+    fi
+
+    if [ -n "${VESSELBOX_ROOT_PASSWORD_HASH:-}" ]; then
+        root_hash=$VESSELBOX_ROOT_PASSWORD_HASH
+        root_lock=false
+    elif [ -n "${VESSELBOX_ROOT_PASSWORD:-}" ]; then
+        root_hash=$(printf '%s' "$VESSELBOX_ROOT_PASSWORD" | mkpasswd) || return 1
+        root_lock=false
+    else
+        root_hash='!'
+        root_lock=true
+    fi
+
+    if [ -n "${VESSELBOX_SSH_KEY:-}" ]; then
+        user_key="\"${VESSELBOX_SSH_KEY}\""
+    else
+        user_key=
+    fi
+
+    root_login=${VESSELBOX_SSH_ROOTLOGIN:-prohibit-password}
+
+    if [ "${VESSELBOX_SUDO_NOPASSWD:-true}" = "false" ]; then
+        user_sudo="ALL=(ALL) ALL"
+    else
+        user_sudo="ALL=(ALL) NOPASSWD:ALL"
+    fi
+
+    VB_USER_NAME=$user_name \
+    VB_USER_HASH=$user_hash \
+    VB_USER_LOCK=$user_lock \
+    VB_USER_SSH_KEY=$user_key \
+    VB_USER_SUDO=$user_sudo \
+    VB_ROOT_HASH=$root_hash \
+    VB_ROOT_LOCK=$root_lock \
+    VB_SSH_ROOTLOGIN=$root_login \
+    awk '
+        function subst(s, token, value, out, i) {
+            out = ""
+            while ((i = index(s, token)) > 0) {
+                out = out substr(s, 1, i - 1) value
+                s = substr(s, i + length(token))
+            }
+            return out s
+        }
+        {
+            line = $0
+            line = subst(line, "__ROOT_HASH__", ENVIRON["VB_ROOT_HASH"])
+            line = subst(line, "__ROOT_LOCK__", ENVIRON["VB_ROOT_LOCK"])
+            line = subst(line, "__SSH_ROOTLOGIN__", ENVIRON["VB_SSH_ROOTLOGIN"])
+            line = subst(line, "__USER_NAME__", ENVIRON["VB_USER_NAME"])
+            line = subst(line, "__USER_HASH__", ENVIRON["VB_USER_HASH"])
+            line = subst(line, "__USER_LOCK__", ENVIRON["VB_USER_LOCK"])
+            line = subst(line, "__USER_SSH_KEY__", ENVIRON["VB_USER_SSH_KEY"])
+            line = subst(line, "__USER_SUDO__", ENVIRON["VB_USER_SUDO"])
+            print line
+        }
+    ' "$USER_DATA_TEMPLATE" \
+        | chroot-io "$VOLUME_DIR" write "$SEED_DIR/user-data" \
+        || return 1
+
+    unset VESSELBOX_PASSWORD VESSELBOX_PASSWORD_HASH VESSELBOX_ROOT_PASSWORD VESSELBOX_ROOT_PASSWORD_HASH
 }
 
 # P0 — defaults merge: VESSELBOX_SETUP holds options only, the command always
@@ -239,36 +381,6 @@ if [ "$SOURCE_KIND" = clone ]; then
     fi
 fi
 
-# P4.7 — config location, read-only: nothing has been destroyed yet
-if [ -e "$CONFIG_DIR" ] && [ ! -d "$CONFIG_DIR" ]; then
-    die "Config location $CONFIG_DIR is not a directory; mount the payload as a folder"
-fi
-
-if [ -d "$CONFIG_DIR" ]; then
-    CONFIG_ENTRIES=$(find "$CONFIG_DIR" -mindepth 1 -maxdepth 1) || die "Cannot inspect $CONFIG_DIR; make it readable and run again"
-fi
-
-# intent selects the mode; an absent location delivers nothing, while a reseed
-# always clears the seed because that is what the option promises
-PAYLOAD=none
-case $COMMAND in
-    init|reinit)
-        [ -d "$CONFIG_DIR" ] && PAYLOAD=install
-        ;;
-    clone|reclone)
-        [ -z "$RESEED" ] || PAYLOAD=reseed
-        ;;
-esac
-
-# only entries are looked at, never names or contents
-if [ "$PAYLOAD" != none ] && [ -n "$CONFIG_ENTRIES" ]; then
-    _entries=$(find "$CONFIG_DIR" -mindepth 1) || die "Cannot inspect $CONFIG_DIR; make it readable and run again"
-    while IFS= read -r _entry; do
-        [ -r "$_entry" ] \
-            || die "Config location entry $_entry is not readable; make it readable and run again"
-    done <<< "$_entries"
-    unset _entry _entries
-fi
 
 CRANE_ARGS=()
 if [ -n "$INSECURE" ]; then
@@ -380,24 +492,16 @@ if [ -n "$WITH_ENTRYPOINT" ] && [ "$SOURCE_KIND" = registry ]; then
         || die "Failed to set permissions on init script $INIT_SCRIPT"
 fi
 
-# P6.5 — payload install
-case $PAYLOAD in
-    install)
-        mkdir -p "$SEED_DIR" \
-            || die "Payload delivery failed; environment incomplete; run reinit to reset and retry"
-        cp -a "$CONFIG_DIR/." "$SEED_DIR/" \
-            || die "Payload delivery failed; environment incomplete; run reinit to reset and retry"
+# P6.5 — cloud-init user-data
+case $COMMAND in
+    init|reinit)
+        setup_cloud_init \
+            || die "Cloud-init setup failed; environment incomplete; run reinit to reset and retry"
         ;;
-    reseed)
-        if [ -d "$SEED_DIR" ]; then
-            find "$SEED_DIR" -mindepth 1 -delete \
-                || die "Payload delivery failed; environment incomplete; run reclone to reset and retry"
-        fi
-        mkdir -p "$SEED_DIR" \
-            || die "Payload delivery failed; environment incomplete; run reclone to reset and retry"
-        if [ -d "$CONFIG_DIR" ]; then
-            cp -a "$CONFIG_DIR/." "$SEED_DIR/" \
-                || die "Payload delivery failed; environment incomplete; run reclone to reset and retry"
+    clone|reclone)
+        if [ -n "$RESEED" ]; then
+            setup_cloud_init \
+                || die "Cloud-init setup failed; environment incomplete; run reclone to reset and retry"
         fi
         ;;
 esac

@@ -34,6 +34,7 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - dev:/tenant
@@ -41,7 +42,6 @@ services:
       - ./src/scripts/vesselbox-setup:/usr/local/sbin/vesselbox-setup:ro
       - ./src/scripts/vesselbox-disk.sh:/usr/local/sbin/vesselbox-disk.sh:ro
       - ./src/scripts/vesselbox-tenant:/usr/local/sbin/vesselbox-tenant:ro
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
     # deploy:
     #   resources:
@@ -69,10 +69,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:22.04
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - ubuntu2204:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   ubuntu2404:
     hostname: ubuntu2404
@@ -88,10 +88,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - ubuntu2404:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   ubuntu2604:
     hostname: ubuntu2604
@@ -107,10 +107,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:26.04
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - ubuntu2604:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   debian13:
     hostname: debian13
@@ -126,10 +126,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/debian:13
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - debian13:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   debian12:
     hostname: debian12
@@ -145,10 +145,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/debian:12
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - debian12:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   rockylinux9:
     hostname: rockylinux9
@@ -164,10 +164,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/rockylinux:9
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - rockylinux9:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   rockylinux10:
     hostname: rockylinux10
@@ -183,10 +183,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/rockylinux:10
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - rockylinux10:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   almalinux10:
     hostname: almalinux10
@@ -202,10 +202,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/almalinux:10
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - almalinux10:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   alpine324:
     hostname: alpine324
@@ -221,10 +221,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/alpine:3.24
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - alpine324:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   alpine325:
     hostname: alpine325
@@ -240,10 +240,10 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/alpine:3.25
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - alpine325:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro
 
   archlinux:
     hostname: archlinux
@@ -259,7 +259,7 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/archlinux:latest
+      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - archlinux:/tenant
-      - ./dev-cloud-init.yaml:/config/user-data:ro

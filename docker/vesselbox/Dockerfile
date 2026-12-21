@@ -93,6 +93,7 @@ COPY --from=lxcfs-builder --chmod=755 /usr/src/build/lxcfs /usr/bin/lxcfs
 COPY --from=lxcfs-builder --chmod=755 /usr/src/build/liblxcfs.so /usr/lib/lxcfs/liblxcfs.so
 
 COPY --chmod=500 src/scripts/ /usr/local/sbin/
+COPY --chmod=644 docker/vesselbox/user-data.yaml /usr/share/vesselbox/user-data.tpl
 
 COPY <<'EOF' /etc/bash/99-vesselbox.sh
 case $- in

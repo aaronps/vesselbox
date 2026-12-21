@@ -31,9 +31,10 @@ TENANT=$WORK/tenant
 
 mkdir -p "$WORK/bin" "$WORK/bin2" "$WORK/fixture" "$WORK/empty-src" "$WORK/mnt"
 
-# --- test copy of the script: redirect /tenant, the disk helper and /mnt ---
+# --- test copy of the script: redirect /tenant, /config, helpers, template and /mnt ---
 sed -e "s|VOLUME_DIR=/tenant|VOLUME_DIR=$TENANT|" \
     -e "s|CONFIG_DIR=/config|CONFIG_DIR=$WORK/config|" \
+    -e "s|USER_DATA_TEMPLATE=/usr/share/vesselbox/user-data.tpl|USER_DATA_TEMPLATE=$REPO_ROOT/docker/vesselbox/user-data.yaml|" \
     -e "s|/usr/local/sbin/vesselbox-disk.sh|$WORK/bin/vesselbox-disk.sh|" \
     -e "s|/mnt|$WORK/mnt|g" \
     "$SRC_SCRIPT" > "$SCRIPT"
@@ -78,9 +79,29 @@ cat > "$WORK/bin2/du" <<'EOF'
 echo 999999999
 EOF
 
-chmod +x "$WORK/bin/crane" "$WORK/bin/vesselbox-disk.sh" "$WORK/bin2/du"
+cat > "$WORK/bin/chroot-io" <<'EOF'
+#!/bin/bash
+set -e
+root=$1
+cmd=$2
+target=$3
+case $cmd in
+    isdir) test -d "$root$target" ;;
+    read) cat "$root$target" ;;
+    write) cat > "$root$target" ;;
+    *) exit 2 ;;
+esac
+EOF
+
+chmod +x "$WORK/bin/crane" "$WORK/bin/vesselbox-disk.sh" "$WORK/bin/chroot-io" "$WORK/bin2/du"
+export PATH="$WORK/bin:$PATH"
+
+# The default user-data template needs credentials unless /config/user-data exists.
+unset VESSELBOX_USER VESSELBOX_PASSWORD VESSELBOX_ROOT_PASSWORD VESSELBOX_SUDO_NOPASSWD
+export VESSELBOX_SSH_KEY="ssh-ed25519 AAAATEST"
 
 # --- fixtures ---
+mkdir -p "$WORK/fixture/var/lib/cloud/seed/nocloud"
 echo hello > "$WORK/fixture/hello.txt"
 tar -cf "$WORK/rootfs.tar" -C "$WORK/fixture" .
 echo img > "$WORK/image.tar"
@@ -195,12 +216,12 @@ t "disk mounted before state check (init refuses mounted content)" 1 "has data" 
 # --- P4: state validation ---
 
 fresh_data
-t "init on non-empty target refused" 1 "use reinit to wipe and init, or overwrite" \
+t "init on non-empty target refused" 1 'ensure it is stopped and use `reinit` to wipe and init.' \
     "$SB" init --registry=a
 assert "refused init leaves target untouched" test -f "$TENANT/old.txt"
 
 fresh_data
-t "clone on non-empty target refused" 1 "use reclone to wipe and clone" \
+t "clone on non-empty target refused" 1 'ensure it is stopped and use `reclone` to wipe and clone.' \
     "$SB" clone --clone-source=$WORK/src
 assert "refused clone leaves target untouched" test -f "$TENANT/old.txt"
 
