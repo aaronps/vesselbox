@@ -1,5 +1,5 @@
 {
-	"comment": "vesselbox seccomp v0.9.0",
+	"comment": "vesselbox seccomp v0.9.1",
 	"defaultAction": "SCMP_ACT_ERRNO",
 	"defaultErrnoRet": 1,
 	"archMap": [
@@ -352,7 +352,6 @@
 				"setrlimit",
 				"set_robust_list",
 				"setsid",
-				"setsockopt",
 				"set_thread_area",
 				"set_tid_address",
 				"setuid",
@@ -369,7 +368,6 @@
 				"signalfd4",
 				"sigprocmask",
 				"sigreturn",
-				"socketcall",
 				"splice",
 				"stat",
 				"stat64",
@@ -1301,6 +1299,68 @@
 			"action": "SCMP_ACT_ERRNO",
 			"errnoRet": 38,
 			"comment": "vesselbox-dind: dind will work if errno is ENOSYS but not if EPERM. Anyway this function is rejected."
+		},
+		{
+			"names": [
+				"socketcall"
+			],
+			"action": "SCMP_ACT_ERRNO",
+			"errnoRet": 1,
+			"comment": "vesselbox: dirty wrap workaround, socketcall used by 32bit programs, forbidden. Use 64bit programs."
+		},
+		{
+			"names": [
+				"setsockopt"
+			],
+			"action": "SCMP_ACT_ERRNO",
+			"errnoRet": 95,
+			"args": [
+				{
+					"index": 1,
+					"value": 282,
+					"op": "SCMP_CMP_EQ"
+				}
+			],
+			"comment": "vesselbox: dirty wrap workaround, block kTLS setup like a kernel without CONFIG_TLS."
+		},
+		{
+			"names": [
+				"setsockopt"
+			],
+			"action": "SCMP_ACT_ERRNO",
+			"errnoRet": 95,
+			"args": [
+				{
+					"index": 1,
+					"value": 6,
+					"op": "SCMP_CMP_EQ"
+				},
+				{
+					"index": 2,
+					"value": 31,
+					"op": "SCMP_CMP_EQ"
+				}
+			],
+			"comment": "vesselbox: dirty wrap workaround, block kTLS setup like a kernel without CONFIG_TLS.."
+		},
+		{
+			"names": [
+				"setsockopt"
+			],
+			"action": "SCMP_ACT_ALLOW",
+			"args": [
+				{
+					"index": 1,
+					"value": 282,
+					"op": "SCMP_CMP_NE"
+				},
+				{
+					"index": 2,
+					"value": 31,
+					"op": "SCMP_CMP_NE"
+				}
+			],
+			"comment": "vesselbox: dirty wrap workaround, allow setsockopt with other options."
 		}
 	]
 }

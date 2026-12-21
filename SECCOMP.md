@@ -9,7 +9,7 @@ extra rules to allow vesselbox bootstrapping and tightening some security.
 - Upstream: `https://github.com/moby/profiles/blob/main/seccomp/default.json`
   sha256 `3320527d4568265ac97a077609b1bfd4cfd0d789eeb9239b7e094b1526675406`
 - Derived: `vesselbox.json`
-  sha256 `6e07d07032eb335769821061a0395c92de8773c905807cd76c2b1f2aa32de16f`
+  sha256 `7e5cc997a554132ae36e8e5185fe654d03cabcbfd0a687f7b3de74343a6b2eee`
 
 ## Changes from the default profile
 
@@ -25,6 +25,7 @@ extra rules to allow vesselbox bootstrapping and tightening some security.
 8. **Added** `keyctl` returning `ENOSYS` instead of `EPERM`.
 9. **Disabled** real-time and deadline scheduling.
 10. **Disabled** NUMA policy syscalls.
+11. **Disabled** kTLS for CVE-2026-145930 (Dirty Wrap).
 
 ## Docker / compose
 
