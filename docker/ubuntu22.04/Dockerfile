@@ -45,6 +45,8 @@ RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-${C
  && rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id \
  && : > /etc/machine-id
 
+RUN if id -u ubuntu >/dev/null 2>&1; then userdel -r ubuntu; fi
+
 COPY <<EOF /etc/cloud/cloud.cfg.d/99-vesselbox.cfg
 datasource_list: [ NoCloud, None ]
 network: { config: disabled }
