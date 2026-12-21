@@ -11,12 +11,12 @@ volumes:
   ubuntu2204:
   ubuntu2404:
   ubuntu2604:
-  rockylinux9:
-  rockylinux10:
-  almalinux10:
+  rocky9:
+  rocky10:
+  alma10:
   alpine324:
   alpine325:
-  archlinux:
+  arch:
 
 services:
 
@@ -150,8 +150,8 @@ services:
     volumes:
       - debian12:/tenant
 
-  rockylinux9:
-    hostname: rockylinux9
+  rocky9:
+    hostname: rocky9
 
     extends:
       file: vesselbox.yaml
@@ -167,10 +167,10 @@ services:
       - VESSELBOX_PASSWORD=vessel
 
     volumes:
-      - rockylinux9:/tenant
+      - rocky9:/tenant
 
-  rockylinux10:
-    hostname: rockylinux10
+  rocky10:
+    hostname: rocky10
 
     extends:
       file: vesselbox.yaml
@@ -186,10 +186,10 @@ services:
       - VESSELBOX_PASSWORD=vessel
 
     volumes:
-      - rockylinux10:/tenant
+      - rocky10:/tenant
 
-  almalinux10:
-    hostname: almalinux10
+  alma10:
+    hostname: alma10
 
     extends:
       file: vesselbox.yaml
@@ -205,7 +205,7 @@ services:
       - VESSELBOX_PASSWORD=vessel
 
     volumes:
-      - almalinux10:/tenant
+      - alma10:/tenant
 
   alpine324:
     hostname: alpine324
@@ -245,8 +245,8 @@ services:
     volumes:
       - alpine325:/tenant
 
-  archlinux:
-    hostname: archlinux
+  arch:
+    hostname: arch
 
     extends:
       file: vesselbox.yaml
@@ -262,4 +262,4 @@ services:
       - VESSELBOX_PASSWORD=vessel
 
     volumes:
-      - archlinux:/tenant
+      - arch:/tenant
