@@ -84,11 +84,6 @@ static const int allowed_capabilities[] = {
     CAP_SYS_CHROOT,
     CAP_SYS_NICE,
     CAP_AUDIT_WRITE,
-};
-
-/* extra capabilities kept in the bounding set: setfcap may be needed for package
- * post-installs within the environments */
-static const int extra_bounding_capabilities[] = {
     CAP_SETFCAP,
 };
 
@@ -249,8 +244,7 @@ static void cleanup_environment(void)
     }
 }
 
-static void setup_bset_capabilities(const int *keep1, size_t keep1len,
-                                    const int *keep2, size_t keep2len)
+static void setup_bset_capabilities(const int *keep, size_t keeplen)
 {
     int last = CAP_LAST_CAP;
     size_t i;
@@ -265,12 +259,8 @@ static void setup_bset_capabilities(const int *keep1, size_t keep1len,
     for (int cap = 0; cap <= last; cap++) {
         bool wanted = false;
 
-        for (i = 0; i < keep1len; i++)
-            if (keep1[i] == cap)
-                wanted = true;
-
-        for (i = 0; keep2 && i < keep2len; i++)
-            if (keep2[i] == cap)
+        for (i = 0; i < keeplen; i++)
+            if (keep[i] == cap)
                 wanted = true;
 
         if (!wanted) {
@@ -280,9 +270,7 @@ static void setup_bset_capabilities(const int *keep1, size_t keep1len,
     }
 }
 
-static void setup_capabilities(uid_t uid,
-                               const int *ambient_caps, size_t ambient_caps_len,
-                               const int *bounding_caps, size_t bounding_caps_len)
+static void setup_capabilities(uid_t uid, const int *caps, size_t caps_len)
 {
     struct __user_cap_header_struct hdr = {
         .version = _LINUX_CAPABILITY_VERSION_3,
@@ -293,11 +281,10 @@ static void setup_capabilities(uid_t uid,
 
     memset(data, 0, sizeof(data));
 
-    setup_bset_capabilities(ambient_caps, ambient_caps_len,
-                            bounding_caps, bounding_caps_len);
+    setup_bset_capabilities(caps, caps_len);
 
-    for (i = 0; i < ambient_caps_len; i++) {
-        int cap = ambient_caps[i];
+    for (i = 0; i < caps_len; i++) {
+        int cap = caps[i];
 
         data[cap >> 5].effective   |= 1u << (cap & 31);
         data[cap >> 5].permitted   |= 1u << (cap & 31);
@@ -313,8 +300,8 @@ static void setup_capabilities(uid_t uid,
         die("PR_CAP_AMBIENT_CLEAR_ALL");
 
     if (uid == 0)
-        for (i = 0; i < ambient_caps_len; i++)
-            if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_RAISE, ambient_caps[i], 0, 0) == -1)
+        for (i = 0; i < caps_len; i++)
+            if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_RAISE, caps[i], 0, 0) == -1)
                 die("PR_CAP_AMBIENT_RAISE");
 }
 
@@ -405,8 +392,7 @@ static void go_into_it(enum run_mode mode, char **cmd)
     }
 
     setup_capabilities(tenant_user.uid,
-                       allowed_capabilities, ARRAY_SIZE(allowed_capabilities),
-                       extra_bounding_capabilities, ARRAY_SIZE(extra_bounding_capabilities));
+                       allowed_capabilities, ARRAY_SIZE(allowed_capabilities));
 
     cleanup_environment();
 
@@ -804,7 +790,7 @@ static bool run_tenant_helper(const char *root, bool kill_them, int *result)
         if (setns(TENANT_NS_PID_FD, CLONE_NEWPID) == -1)
             _exit(255);
 
-        setup_capabilities(0, helper_capabilities, 1, 0, 0);
+        setup_capabilities(0, helper_capabilities, 1);
 
         cleanup_environment();
 

@@ -68,6 +68,7 @@ void start_lxcfs(void)
 
         execl("/usr/bin/lxcfs", "lxcfs", "-f",
               "--enable-cfs",
+              "--enable-pidfd",
               "--runtime-dir=/tmp/lxcfs",
               "-p", "/tmp/lxcfs/pidfile",
               "/var/lib/lxcfs", (char *)NULL);

@@ -32,28 +32,6 @@ COPY src/c /src
 
 RUN make -C /src
 
-# ------------------------------- build lxcfs ------------------------------- #
-
-FROM $REGISTRY/library/alpine:3.25 AS lxcfs-builder
-
-ARG TARGETARCH TARGETVARIANT CACHE_ID ALPINE_MIRROR
-
-RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://cdn.alpinelinux.org,${ALPINE_MIRROR},g" /etc/apk/repositories; fi
-
-RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
-    apk update \
- && apk add build-base ca-certificates fuse3-dev linux-headers meson patch py3-jinja2 wget
-
-COPY docker/vesselbox/lxcfs-no-personality.patch /tmp/
-
-RUN mkdir -p /usr/src \
- && wget -qO- https://linuxcontainers.org/downloads/lxcfs/lxcfs-6.0.1.tar.gz \
-        | tar -xz -C /usr/src \
- && patch -d /usr/src/lxcfs-6.0.1 -p1 < /tmp/lxcfs-no-personality.patch \
- && meson setup /usr/src/build /usr/src/lxcfs-6.0.1 \
-        --prefix=/usr --buildtype=release -Dinit-script=[] -Ddocs=false \
- && meson compile -C /usr/src/build
-
 # --------------------------- build dind helpers --------------------------- #
 
 FROM $REGISTRY/library/alpine:3.25 AS go-builder
@@ -82,15 +60,12 @@ RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://cdn.alpinelinux.org,${A
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
- && apk add bash crane coreutils findmnt fuse3-libs jq libgcc mount
+ && apk add bash crane coreutils findmnt fuse3-libs jq libgcc lxcfs mount
 
 # cleanup root groups, useful when admin execs in
 RUN sed -i -E '/^root:/! { s/root,//g; s/,root//g; s/:root$/:/ }' /etc/group
 
 COPY --from=c-builder --chmod=500 /src/build/ /usr/local/sbin/
-
-COPY --from=lxcfs-builder --chmod=755 /usr/src/build/lxcfs /usr/bin/lxcfs
-COPY --from=lxcfs-builder --chmod=755 /usr/src/build/liblxcfs.so /usr/lib/lxcfs/liblxcfs.so
 
 COPY --chmod=500 src/scripts/ /usr/local/sbin/
 COPY --chmod=644 docker/vesselbox/user-data.yaml /usr/share/vesselbox/user-data.tpl
