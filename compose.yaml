@@ -1,0 +1,17 @@
+services:
+  mybox:
+    hostname: mybox
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+    
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
+      - VESSELBOX_PASSWORD=vessel
+
+    volumes:
+      - mybox:/tenant
+
+volumes:
+  mybox:

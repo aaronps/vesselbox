@@ -13,7 +13,7 @@ volumes:
 
 services:
   registry:
-    image: ghcr.io/project-zot/zot:v2.1.23
+    image: ghcr.io/project-zot/zot:v2.1.24
     
     # we want only one shared registry, usually we wouldn't write container_name
     container_name: vesselbox-registry

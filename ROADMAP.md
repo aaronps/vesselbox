@@ -48,11 +48,12 @@ Some of these might already work; they just haven't been tested yet.
 - dind support
   - [x] Basic dind support
   - [x] dind storage using Tenant storage
+  - [x] Start dind after Tenant
+  - [x] Supervise dind on vesselbox-init
+  - [ ] dockerd configuration
   - [ ] Compose support
   - [ ] Buildkit support
   - [ ] Verify mounts on boot
-  - [ ] Start dind after Tenant
-  - [ ] Supervise dind on vesselbox-init
 
 - dind Security
   - [x] Dind and docker processes invisible to Tenant
