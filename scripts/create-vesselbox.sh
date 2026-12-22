@@ -24,13 +24,14 @@ IMAGE=
 PORTS=()
 RESTART=
 INSECURE=
+VESSELBOX_IMAGE=${VESSELBOX_IMAGE:-ghcr.io/aaronps/vesselbox/vesselbox:latest}
 
 # fixed options for the environment container; the name options, the signal
 # options, the ports and the restart policy are appended to these below
 CREATE_ARGS=(
-    -t
     --cap-add SYS_ADMIN
     --cap-add SYS_NICE
+    --cap-add SYS_PTRACE
     --cgroupns=private
     --device /dev/fuse:/dev/fuse
     --read-only
@@ -113,7 +114,7 @@ test -n "$NAME" || { echo "NAME is required (see --help)"; exit 1; }
 test -n "$IMAGE" || { echo "IMAGE is required (see --help)"; exit 1; }
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-SECCOMP="$SCRIPT_DIR/../seccomp/vesselbox.json"
+SECCOMP="$SCRIPT_DIR/../vesselbox.json"
 test -f "$SECCOMP" || { echo "Seccomp profile not found: $SECCOMP"; exit 1; }
 
 # --- volume: initialize or reuse ---
@@ -145,7 +146,7 @@ fi
 # --- initialize the volume ---
 
 if [ -n "$RUN_INIT" ]; then
-    docker run --rm \
+    docker run --rm -it \
         --cap-add SYS_ADMIN \
         --security-opt "seccomp=$SECCOMP" \
         --device /dev/fuse:/dev/fuse \
@@ -153,7 +154,7 @@ if [ -n "$RUN_INIT" ]; then
         --tmpfs /tmp \
         -v "$NAME:/tenant" \
         --entrypoint vesselbox-setup \
-        vesselbox/vesselbox \
+        "${VESSELBOX_IMAGE}" \
         "${INIT_ARGS[@]}"
 fi
 
@@ -172,7 +173,7 @@ done
 
 [ -n "$RESTART" ] && CREATE_ARGS+=(--restart "$RESTART")
 
-docker create "${CREATE_ARGS[@]}" vesselbox/vesselbox > /dev/null
+docker create "${CREATE_ARGS[@]}" "${VESSELBOX_IMAGE}" > /dev/null
 
 echo ""
 echo "Vesselbox '$NAME' created."
