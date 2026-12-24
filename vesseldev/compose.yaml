@@ -38,10 +38,10 @@ services:
 
     volumes:
       - dev:/tenant
-      - ./src/scripts/entrypoint.sh:/usr/local/sbin/entrypoint.sh:ro
-      - ./src/scripts/vesselbox-setup:/usr/local/sbin/vesselbox-setup:ro
-      - ./src/scripts/vesselbox-disk.sh:/usr/local/sbin/vesselbox-disk.sh:ro
-      - ./src/scripts/vesselbox-tenant:/usr/local/sbin/vesselbox-tenant:ro
+      - ../src/scripts/entrypoint.sh:/usr/local/sbin/entrypoint.sh:ro
+      - ../src/scripts/vesselbox-setup:/usr/local/sbin/vesselbox-setup:ro
+      - ../src/scripts/vesselbox-disk.sh:/usr/local/sbin/vesselbox-disk.sh:ro
+      - ../src/scripts/vesselbox-tenant:/usr/local/sbin/vesselbox-tenant:ro
 
     # deploy:
     #   resources:
