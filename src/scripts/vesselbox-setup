@@ -213,6 +213,19 @@ setup_cloud_init() {
     unset VESSELBOX_PASSWORD VESSELBOX_PASSWORD_HASH VESSELBOX_ROOT_PASSWORD VESSELBOX_ROOT_PASSWORD_HASH
 }
 
+detect_platform() {
+    case "$(uname -m)" in
+        x86_64|amd64) echo linux/amd64 ;;
+        aarch64|arm64) echo linux/arm64 ;;
+        armv7l|armv7*) echo linux/arm/v7 ;;
+        armv6l|armv6*) echo linux/arm/v6 ;;
+        ppc64le) echo linux/ppc64le ;;
+        s390x) echo linux/s390x ;;
+        riscv64) echo linux/riscv64 ;;
+        *) echo "linux/$(uname -m)" ;;
+    esac
+}
+
 # P0 — defaults merge: VESSELBOX_SETUP holds options only, the command always
 # comes from the command line
 if [ -n "${VESSELBOX_SETUP:-}" ]; then
@@ -381,11 +394,13 @@ if [ "$SOURCE_KIND" = clone ]; then
     fi
 fi
 
-
 CRANE_ARGS=()
 if [ -n "$INSECURE" ]; then
     CRANE_ARGS+=(--insecure)
 fi
+
+# crane defaults to linux/amd64 on every architecture unless told otherwise.
+CRANE_ARGS+=(--platform "$(detect_platform)")
 
 IMAGE_CONFIG=
 if [ -n "$WITH_ENTRYPOINT" ] && [ "$SOURCE_KIND" = registry ]; then
