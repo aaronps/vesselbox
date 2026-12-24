@@ -14,6 +14,7 @@ vesselbox runs lightweight, VPS-like environments inside containers. A bootstrap
 - The seccomp profile is always required on every vesselbox container.
 - Stop and ask before writing workarounds, loosening constraints, or changing architecture.
 - Do not add dependencies proactively. Confirm with the user if in doubt.
+- Do not write em-dashes —.
 
 ## Style
 

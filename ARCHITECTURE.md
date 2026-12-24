@@ -1,6 +1,6 @@
-# Architecture
+# Architecture (TODO: needs review due to recent changes)
 
-One container, two layers. The bootstrap stays container PID 1, builds the tenant's
+One container, two layers. The bootstrap runs container PID 1, builds the tenant's
 environment, and spawns its entrypoint with dropped capabilities as PID 1 of the
 *nested* namespace:
 

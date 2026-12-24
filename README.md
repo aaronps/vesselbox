@@ -1,9 +1,15 @@
 # vesselbox
 
-Persistent Linux servers in containers.
+Persistent, VM-like Linux environments inside standard containers, with built-in privilege isolation.
 
-Run a full Linux distro inside a container, connect over SSH, and use it like a
-remote VPS: systemd boots and installed packages persist across restarts.
+No extra software or host configuration required beyond a container runtime (currently tested with Docker).
+
+Vesselbox separates host administration from guest usage:
+- **The Operator** manages environments on the host like a cloud provider: creating instances, mapping ports, and controlling lifecycles. Advanced guest configuration via `cloud-init`.
+- **The User** connects via SSH (or any configured service) as an isolated, unprivileged Tenant inside what feels like a dedicated Linux machine. This makes it ideal for sandboxed development, testing, or giving an AI agent a safe workspace without exposing your host.
+
+Inside the container, Vesselbox splits execution between the Supervisor (its internal init layer, holding extra capabilities) and an isolated, unprivileged Tenant.
+
 
 > [!NOTE]
 > vesselbox is in pre-release development. You are welcome to test it and share feedback.
@@ -11,17 +17,18 @@ remote VPS: systemd boots and installed packages persist across restarts.
 ## Quick Start
 
 1. Download and extract the package from [Releases](https://github.com/aaronps/vesselbox/releases) (not released yet)
-2. Edit the options in `compose.yaml` ensure you expose it on a free port
-3. Use these commands:
-```sh
-docker compose run --rm --entrypoint vesselbox-setup mybox init
-docker compose up -d mybox
-ssh -p 12345 vessel@localhost
-```
+2. Open `compose.yaml`, adjust your options, and set a free host port (default is `12345`).
+3. Initialize the environment (you will be prompted to set a password for the `vessel` user):
+   ```sh
+   docker compose run --rm --entrypoint vesselbox-setup mybox init
+   ```
+4. Start the container and connect via SSH:
+   ```sh
+   docker compose up -d
+   ssh -p 12345 vessel@localhost
+   ```
 
-To run multiple environments: add a volume for each, duplicate the existing service
-and update its values (at least: service name, hostname, exposed port, and volumes).
-Inter-service communication works using their hostnames.
+> **Running multiple environments:** Add a new volume for each instance, duplicate the service block in `compose.yaml`, and update its **service name**, **hostname**, **exposed port**, and **volume**. Containers can reach each other directly using their hostnames.
 
 ## Use
 
