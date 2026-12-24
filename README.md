@@ -149,11 +149,9 @@ docker build . -f docker/vesselbox/Dockerfile -t ghcr.io/aaronps/vesselbox/vesse
 docker build . -f docker/vesselbox/Dockerfile -t ghcr.io/aaronps/vesselbox/vesselbox:dind --target dind
 ```
 
-## Known limitations (needs review/recheck)
+## Known Limitations
 
-- The tenant is restricted and can't run docker/containerd/podman, use the `dind` variant for that and install the docker client inside.
+- The Tenant is restricted and can't run docker/containerd/podman. Use the `dind` variant for that and install the docker client inside.
 - Systemd units requiring special operations may not start due to low privileges. On the prebuilt environment images we add configuration and most of them will work.
-- If a deployment needs a filesystem mounted (for example an NFS volume), the
-  operator/admin has to mount it externally, you cannot mount things in these
-  environments.
-- `docker exec`/`kubectl exec` are operator actions with higher capabilities.
+- If a deployment needs a filesystem mounted (for example an NFS volume), the operator has to mount it externally.
+- Running vesselbox under QEMU user-mode emulation in docker does not work.
