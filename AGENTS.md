@@ -13,6 +13,7 @@ vesselbox runs lightweight, VPS-like environments inside containers. A bootstrap
 - Never leave a known security bypass open or ask whether to keep one.
 - The seccomp profile is always required on every vesselbox container.
 - Stop and ask before writing workarounds, loosening constraints, or changing architecture.
+- Do not add dependencies proactively. Confirm with the user if in doubt.
 
 ## Style
 

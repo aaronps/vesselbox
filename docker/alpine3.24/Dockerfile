@@ -48,7 +48,7 @@ ENV TZ=$TZ \
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
  && apk upgrade \
- && apk add alpine-conf openrc openssh busybox-openrc agetty tzdata busybox-suid sudo cloud-init cloud-init-openrc \
+ && apk add alpine-conf openrc openssh busybox-openrc agetty tzdata busybox-suid sudo cloud-init cloud-init-openrc curl \
  && rm -f /etc/ssh/ssh_host_*
 
 RUN rc-update add syslog boot \

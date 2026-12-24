@@ -49,20 +49,13 @@ services:
       file: vesselbox.yaml
       service: vesselbox
   
-    environment:
-      # options for vesselbox-setup
-      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:26.04
-      # - VESSELBOX_USER=vessel
-
     # forward at least port 22 for ssh.
     ports:
       - 12345:22
 
     volumes:
       # mount mybox volume in /tenant
-      - type: volume
-        source: mybox
-        target: /tenant
+      - mybox:/tenant
 
 ```
 
@@ -90,7 +83,7 @@ services:
 3. You can connect to it using ssh to your forwarded port using localhost or the
    real machine IP if it is remote:
    ```sh
-   ssh -p 12345 root@localhost
+   ssh -p 12345 vessel@localhost
    ```
 
    You can enter the environment directly for administration

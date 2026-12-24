@@ -38,7 +38,7 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE
     dnf -y --setopt=keepcache=1 update
 
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
-    dnf -y --setopt=keepcache=1 install systemd openssh-server openssh-clients coreutils-common cloud-init sudo polkit \
+    dnf -y --setopt=keepcache=1 install systemd openssh-server openssh-clients coreutils-common cloud-init sudo polkit wget \
  && systemctl enable cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service \
  && systemctl is-enabled cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service >/dev/null \
  && mkdir -p /var/lib/cloud/seed/nocloud \
