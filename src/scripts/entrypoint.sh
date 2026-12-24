@@ -198,7 +198,13 @@ setup_dev() {
     mkdir -p "$target_dev/pts" "$target_dev/shm" "$target_dev/mqueue"
     # devpts created later by vesselbox-init
     # mount -t devpts -o nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=666 devpts "$target_dev/pts"
-    mount -t tmpfs -o nosuid,nodev,noexec,relatime,size=65536k shm "$target_dev/shm"
+    if mount --move /dev/shm "$target_dev/shm" 2>/dev/null; then
+        # Give the supervisor its own small /dev/shm.
+        mount -t tmpfs -o nosuid,nodev,noexec,relatime,size=65536k shm /dev/shm
+    else
+        # /dev/shm wasn't a separate mountpoint (e.g. non-standard runtime).
+        mount -t tmpfs -o nosuid,nodev,noexec,relatime,size=65536k shm "$target_dev/shm"
+    fi
     mount -t mqueue -o nosuid,nodev,noexec,relatime mqueue "$target_dev/mqueue"
 }
 
