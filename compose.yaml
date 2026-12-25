@@ -8,10 +8,33 @@ services:
     
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
-      - VESSELBOX_PASSWORD=vessel
 
     volumes:
       - mybox:/tenant
+
+    # Expose ports
+    ports:
+      - 12345:22
+
+    # Optional: limit CPU, memory and other resources using standard compose config
+    #
+    # shm_size: 64m
+    # memswap_limit: 8g
+    #
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: 1
+    #       memory: 8G
+    #       pids: 8192
+    #
+    # ulimits:
+    #   nofile:
+    #     soft: 1024
+    #     hard: 65536
+    #   core:
+    #     soft: 0
+    #     hard: -1
 
 volumes:
   mybox:

@@ -19,7 +19,7 @@ services:
 
     cap_add:
       - SYS_ADMIN
-      # needed for lxcfs and dind variant
+      # needed for lxcfs (dind variant too)
       - SYS_PTRACE
       # let the tenants renice within their confines
       - SYS_NICE
@@ -32,31 +32,11 @@ services:
     # cgroupns specific requirement
     cgroup: private
 
-    shm_size: 64m
-
-    # let users decide about swap
-    # memswap_limit: 8g
-    
-    deploy:
-      resources:
-        limits:
-          cpus: 1
-          memory: 8G
-          pids: 4096
-
-    ulimits:
-      nofile:
-        soft: 1024
-        hard: 65536
-      core:
-        soft: 0
-        hard: -1
-
-    # default is 10s, too short for some cases, let's use kubernetes one for now
+    # default is 10s, too short for some cases, let's use kubernetes value for now
     stop_grace_period: 30s
 
     # the following 2 rules are needed to be able to use loop devices
-    # only used by admin, tenant cannot access these.
+    # only used by supervisor, tenant cannot access these.
     device_cgroup_rules:
       - "c 10:237 rwm"   # loop-control
       - "b 7:* rwm"      # all loop block devices
