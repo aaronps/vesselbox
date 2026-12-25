@@ -2,30 +2,56 @@ name: Build golden images
 
 on:
   workflow_dispatch:
+    inputs:
+      group:
+        description: Golden image group to build
+        required: true
+        type: choice
+        options:
+          - all
+          - alpine
+          - debian
+          - ubuntu
+          - rpm
+          - archlinux
+        default: all
 
 permissions: {}
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - id: matrix
+        env:
+          GROUP: ${{ inputs.group }}
+        run: |
+          groups='[
+            {"group":"alpine","targets":"alpine:3.24 alpine:3.25","platforms":"linux/amd64,linux/arm64"},
+            {"group":"debian","targets":"debian:12 debian:13","platforms":"linux/amd64,linux/arm64"},
+            {"group":"ubuntu","targets":"ubuntu:22.04 ubuntu:24.04 ubuntu:26.04","platforms":"linux/amd64,linux/arm64"},
+            {"group":"rpm","targets":"rockylinux:9 rockylinux:10 almalinux:10","platforms":"linux/amd64,linux/arm64"},
+            {"group":"archlinux","targets":"archlinux","platforms":"linux/amd64"}
+          ]'
+          if [ "$GROUP" != "all" ]; then
+            groups=$(jq -c --arg group "$GROUP" '[.[] | select(.group == $group)]' <<<"$groups")
+          else
+            groups=$(jq -c . <<<"$groups")
+          fi
+          echo "matrix={\"include\":$groups}" >> "$GITHUB_OUTPUT"
+
   build-golden-images:
     name: Golden images (${{ matrix.group }})
+    needs: prepare
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - group: alpine
-            targets: 'alpine:3.24 alpine:3.25'
-          - group: debian
-            targets: 'debian:12 debian:13'
-          - group: ubuntu
-            targets: 'ubuntu:22.04 ubuntu:24.04 ubuntu:26.04'
-          - group: rpm
-            targets: 'rockylinux:9 rockylinux:10 almalinux:10'
-          - group: archlinux
-            targets: 'archlinux'
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +69,7 @@ jobs:
 
       - name: Build and push golden images
         env:
-          PLATFORMS: linux/amd64,linux/arm64
+          PLATFORMS: ${{ matrix.platforms }}
           TARGETS: ${{ matrix.targets }}
         run: |
           read -r -a targets <<< "$TARGETS"
