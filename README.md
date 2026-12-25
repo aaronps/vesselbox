@@ -5,16 +5,35 @@ Persistent, VM-like Linux environments inside standard containers, with built-in
 No extra software or host configuration required beyond a container runtime (currently tested with Docker).
 
 Vesselbox separates host administration from guest usage:
-- **The Operator** manages environments on the host like a cloud provider: creating instances, mapping ports, and controlling lifecycles. Advanced guest configuration via `cloud-init`.
+- **The Operator** manages instances on the host like a cloud provider: provisioning them, mapping ports, and controlling lifecycles. Advanced guest configuration via `cloud-init`.
 - **The User** connects via SSH (or any configured service) as an isolated, unprivileged Tenant inside what feels like a dedicated Linux machine. This makes it ideal for sandboxed development, testing, or giving an AI agent a safe workspace without exposing your host.
 
-Inside the container, Vesselbox splits execution between the Supervisor (its internal init layer, holding extra capabilities) and an isolated, unprivileged Tenant.
+## Available images
+
+Prebuilt OS images are published on `ghcr.io/aaronps/vesselbox`. All of them include `cloud-init` and SSH, and are set up to boot as a complete system.
+
+| Distribution | Image | Notes |
+| --- | --- | --- |
+| Ubuntu 22.04 | `ghcr.io/aaronps/vesselbox/ubuntu:22.04` | systemd |
+| Ubuntu 24.04 | `ghcr.io/aaronps/vesselbox/ubuntu:24.04` | systemd |
+| Ubuntu 26.04 | `ghcr.io/aaronps/vesselbox/ubuntu:26.04` | systemd |
+| Debian 12 | `ghcr.io/aaronps/vesselbox/debian:12` | systemd |
+| Debian 13 | `ghcr.io/aaronps/vesselbox/debian:13` | systemd |
+| Alpine 3.24 | `ghcr.io/aaronps/vesselbox/alpine:3.24` | OpenRC |
+| Alpine 3.25 | `ghcr.io/aaronps/vesselbox/alpine:3.25` | OpenRC |
+| Rocky Linux 9 | `ghcr.io/aaronps/vesselbox/rockylinux:9` | systemd |
+| Rocky Linux 10 | `ghcr.io/aaronps/vesselbox/rockylinux:10` | systemd |
+| AlmaLinux 10 | `ghcr.io/aaronps/vesselbox/almalinux:10` | systemd |
+| Arch Linux | `ghcr.io/aaronps/vesselbox/archlinux:latest` | systemd, `amd64` only |
+
+You are not limited to these images: many container images can be provisioned
+with `vesselbox-setup --registry` (see [app containers](examples/app-containers/)).
 
 ## Quick Start
 
 1. Download and extract the package from [Releases](https://github.com/aaronps/vesselbox/releases)
 2. Open `compose.yaml`, adjust your options, and set a free host port (default is `12345`).
-3. Initialize the environment (you will be prompted to set a password for the `vessel` user):
+3. Initialize the instance (you will be prompted to set a password for the `vessel` user):
    ```sh
    docker compose run --rm --entrypoint vesselbox-setup mybox init
    ```
@@ -24,45 +43,44 @@ Inside the container, Vesselbox splits execution between the Supervisor (its int
    ssh -p 12345 vessel@localhost
    ```
 
-> **Running multiple environments:** Add a new volume for each instance, duplicate the service block in `compose.yaml`, and update its **service name**, **hostname**, **exposed port**, and **volume**. Containers can reach each other directly using their hostnames.
+## Usage
 
-## Use
-
-### Using docker compose
-
-`compose.yaml` has the examples.
-
-`vesselbox.yaml` defines the `vesselbox` service, inherit from it, and
-set the `hostname` to the same name as your service:
+### Using Docker Compose
 
 Minimal `compose.yaml`:
 ```yaml
 volumes:
-  # we will use `mybox` volume name
+  # Match the volume name to the service name for easier administration
   mybox:
 
 services:
   # your service name
   mybox:
 
-    # use the same name as the hostname
+    # Match the hostname to the service name for easier administration,
+    # inter-box communication, and proper cloud-init operation
     hostname: mybox
 
     extends:
+      # `vesselbox.yaml` defines the `vesselbox` template service
       file: vesselbox.yaml
       service: vesselbox
-  
-    # forward at least port 22 for ssh.
+
+    environment:
+      # define default options for vesselbox-setup, not required but 6 months
+      # from now you may want to remember where this instance came from
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
+
+    # forward port 22 for ssh, or any other port for the services you run inside
     ports:
       - 12345:22
 
     volumes:
-      # mount mybox volume in /tenant
+      # mount the volume in /tenant
       - mybox:/tenant
-
 ```
 
-1. Initialize new environment:
+1. Initialize new instance:
    ```sh
    docker compose run --rm --entrypoint vesselbox-setup mybox init
    ```
@@ -72,8 +90,8 @@ services:
    docker compose up -d mybox
    ```
 
-   Alternatively run it with console attached, for one-of tests, you can login
-   directly on the console:
+   Alternatively run it with console attached, for one-off tests, you can log in
+   directly on the console in the prebuilt images:
    ```sh
    docker compose run --rm -P mybox
    ```
@@ -89,20 +107,20 @@ services:
    ssh -p 12345 vessel@localhost
    ```
 
-   You can enter the environment directly for administration
+   You can enter the instances directly for administration:
    ```sh
    docker compose exec mybox vesselbox-tenant
    ```
 
-   Note that you can run any service in it, for example mysql/mariadb, then
-   forward the port and connect to it like you would.
+   You can run many services in it (for example, MySQL or MariaDB), forward their
+   ports, and connect to them like you normally would.
 
    If you add more ports later just run this command and the box will restart:
    ```sh
    docker compose up -d mybox
    ```
 
-4. These services are configured to restart always, you can use `shutdown` or 
+4. These services are configured to restart always. You can use `shutdown` or
    `halt` within them and they will restart after gracefully exiting. To stop
    them for good use:
    ```sh
@@ -113,29 +131,280 @@ services:
    docker compose stop mybox
    ```
 
-   > **IMPORTANT**: Do not run `docker compose down -v` unless you want to also
-   > delete all the data in the vesselboxes.
+   > [!IMPORTANT]
+   > Do not run `docker compose down -v` unless you want to also delete all the
+   > data in the vesselboxes.
 
-### Using docker
+#### Running multiple instances
 
-I always use compose for vesselbox, but it is possible to just use just docker.
+Each instance needs its own volume, service name, hostname and host port.
+Duplicate the service block in `compose.yaml` for each instance and update
+those values. Containers in the same Compose project can reach each other
+directly using their hostnames.
 
-Use `scripts/create-vesselbox.sh` to create an environment:
+### Using Docker
+
+The `scripts/create-vesselbox.sh` script simplifies creating an instance without
+Docker Compose:
 ```sh
 scripts/create-vesselbox.sh mybox ghcr.io/aaronps/vesselbox/ubuntu:24.04 --port 2222:22 --restart
 ```
 
-- `mybox` is the volume, the container and the hostname of the environment.
-- `ghcr.io/aaronps/vesselbox/ubuntu:24.04` image reference to provision from.
+- `mybox` is the name used for the volume, container and hostname of the instance.
+- `ghcr.io/aaronps/vesselbox/ubuntu:24.04` is the registry image reference to provision from.
 - `--port HOST:CONTAINER` forwards ports and may be repeated.
 - `--restart` creates the container with `--restart always`.
 - `--insecure` allows pulling from insecure registries.
-- `--signal VALUE` sends a custom signal to stop the environment.
+- `--systemd` forces the systemd stop signal (`SIGRTMIN+3`).
+- `--signal SIGNAL` sends a custom signal to stop the instance.
+- `--help` shows all options.
 
-After the environment is created, start it with `docker start mybox`, on this
-example, connect to port 2222.
+You can override the supervisor image by setting the `VESSELBOX_IMAGE` environment
+variable (for example `VESSELBOX_IMAGE=ghcr.io/aaronps/vesselbox/vesselbox:latest`).
+
+After the instance is created, control it with standard Docker commands:
+```sh
+docker start mybox
+docker stop mybox
+docker restart mybox
+docker logs mybox
+```
+
+### Preparing instances
+
+Instances are prepared with `vesselbox-setup` inside the supervisor image:
+```sh
+docker compose run --rm --entrypoint vesselbox-setup mybox init
+```
+
+Commands:
+
+| Command | Action |
+| --- | --- |
+| `init` | Extract into an empty volume |
+| `reinit` | Delete existing volume data, then extract |
+| `overwrite` | Extract over existing volume data (may cause issues) |
+| `clone` | Copy a volume or disk image into an empty volume |
+| `reclone` | Delete existing volume data, then copy |
+
+Options:
+
+| Option | Description |
+| --- | --- |
+| `--registry=URL` | Pull and extract an image from a container registry |
+| `--image=PATH` | Extract from a local container image file |
+| `--rootfs=PATH` | Extract from a rootfs tarball |
+| `--clone-source=PATH` | Set the clone source (directory or disk image) |
+| `--insecure` | Allow insecure registry connections |
+| `--with-entrypoint` | Generate the tenant init from the registry image config, used when importing arbitrary container images as tenant rootfs |
+| `--reseed` | Reseed cloned instance using `/config/user-data`|
+| `--help` | Show help |
+
+It is possible to pass options by using `VESSELBOX_SETUP` environment variable. Making
+it convenient to store in the compose file. Note that the `command` (init/clone/etc)
+cannot be stored here, it has to be written on the command line after the instance
+name:
+```yaml
+services:
+  mybox:
+    environment:
+      # provision from local registry
+      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/ubuntu:24.04 --insecure
+```
+
+Only one source option can be used per preparation.
+
+`--with-entrypoint` is for application container images: it reads the image
+entrypoint, command, user, environment and working directory and generates the
+tenant boot script from them. It cannot be used with `--image`.
+
+`--reseed` replaces the cloud-init `user-data` of a cloned instance with
+`/config/user-data`. It only has an effect when the clone starts with a different
+hostname than its source.
+
+### Environment variables
+
+These variables are read by the supervisor image. All `VESSELBOX_*` variables
+are removed before the tenant starts; other environment variables are passed
+through to the tenant.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `VESSELBOX_SETUP` | unset | Default options for `vesselbox-setup`, space-separated. Only options, not the command. |
+| `VESSELBOX_DISK` | unset | Path inside the container to a disk image file to mount as the tenant storage using a loop device. Bind mount the file at the same path. |
+| `VESSELBOX_USER` | `vessel` | Login user created by the default user-data. |
+| `VESSELBOX_PASSWORD` | unset | Plain password for the login user. Prompts interactively when running `vesselbox-setup` from a terminal if no password, hash or SSH key is set. Mutually exclusive with `VESSELBOX_PASSWORD_HASH`. |
+| `VESSELBOX_PASSWORD_HASH` | unset | Pre-hashed password for the login user (for example from `openssl passwd -6`). Mutually exclusive with `VESSELBOX_PASSWORD`. |
+| `VESSELBOX_ROOT_PASSWORD` | unset | Plain root password. Root is locked when unset. Mutually exclusive with `VESSELBOX_ROOT_PASSWORD_HASH`. |
+| `VESSELBOX_ROOT_PASSWORD_HASH` | unset | Pre-hashed root password. Mutually exclusive with `VESSELBOX_ROOT_PASSWORD`. |
+| `VESSELBOX_SSH_KEY` | unset | SSH public key authorized for root and the login user. |
+| `VESSELBOX_SSH_ROOTLOGIN` | `prohibit-password` | `PermitRootLogin` value for sshd. |
+| `VESSELBOX_SUDO_NOPASSWD` | `true` | Set to `false` to require the user password for `sudo`. |
+| `VESSELBOX_SIGNAL` | autodetect | Signal used to stop the tenant. By default vesselbox detects systemd and uses `SIGRTMIN+3`, otherwise broadcasts a stop to tenant processes. Accepts names or numbers such as `SIGTERM`, `term`, `SIGRTMIN+3`, `RTMAX-1`, `37`, `0x25`. |
+| `VESSELBOX_SYS_MODE` | `default` | How `/sys` is exposed to the tenant: `default`/`fake` (minimal synthetic `/sys`), `rbind` (bind the container `/sys`), `overlay` (overlay filesystem). |
+| `VESSELBOX_IMAGE` | `ghcr.io/aaronps/vesselbox/vesselbox:latest` | Supervisor image used by `scripts/create-vesselbox.sh`. |
+
+The user-data variables (`VESSELBOX_USER`, passwords, SSH key, root login and
+sudo) are used only when preparing the instance with the default user-data.
+They are ignored when `/config/user-data` is provided (see below).
+
+## Advanced usage
+
+### Cloud-init configuration
+
+The prebuilt OS images run `cloud-init` on first boot. You can provide your own
+cloud-config instead of using the default generated user-data:
+
+1. Write a cloud-config file (for examplem, `my-cloud-init.yaml`).
+2. Mount it at `/config/user-data` when initializing the instance:
+   ```yaml
+   volumes:
+     - mybox:/tenant
+     - ./my-cloud-init.yaml:/config/user-data:ro
+   ```
+3. Run `vesselbox-setup init` or `reinit`:
+   ```sh
+   docker compose run --rm --entrypoint vesselbox-setup mybox init
+
+   # if not mounted on step 2, pass it directly it on the setup command
+   docker compose run --rm --entrypoint vesselbox-setup -v ./my-cloud-init.yaml:/config/user-data:ro mybox init
+   ```
+
+When `/config/user-data` is present it is used verbatim. If it is absent, the
+default template creates the login user and configures passwords, SSH keys,
+root login and sudo from the environment variables described above.
+
+The hostname is used as the cloud-init instance ID. Changing the `hostname`
+makes cloud-init run again on the next boot. For cloned instances,
+`--reseed` replaces the cloud-init user-data; see [Preparing instances](#preparing-instances).
+
+Examples are available in:
+
+- [Arch desktop](examples/arch-desktop/) (XFCE, Wayland, VNC, NoVNC, xpra)
+- [Debian desktop](examples/debian-desktop/) (Cinnamon)
+- [App containers](examples/app-containers/) (nginx, postgres, valkey, gitea, code-server, openhands)
+
+### Loop devices and disk images
+
+Instead of a Docker volume, the tenant can use a single disk image file mounted
+through a loop device. This makes the storage easy to copy, move or back up,
+and limits its size.
+
+The `vesselbox` service template already includes the device cgroup rules
+needed for loop devices.
+
+Create a disk image:
+```sh
+truncate -s 4G loopdevice.img
+mkfs.ext4 loopdevice.img
+```
+
+Use it in `compose.yaml`:
+```yaml
+services:
+  loopdevice:
+    hostname: loopdevice
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
+      - VESSELBOX_DISK=/disk.img
+
+    volumes:
+      # the disk image must be mounted at the VESSELBOX_DISK path
+      - ./loopdevice.img:/disk.img
+```
+
+Then initialize and start as usual:
+```sh
+docker compose run --rm --entrypoint vesselbox-setup loopdevice init
+docker compose up -d loopdevice
+```
+
+See [examples/storage](examples/storage/) for a runnable example.
+
+Notes:
+- The disk image is the tenant root filesystem. No `/tenant` volume is needed.
+- Use one disk image per running instance. Do not attach the same file to
+  multiple instances at the same time.
+
+### Resource limits and ports
+
+Forward any service port with `ports`:
+```yaml
+ports:
+  - 12345:22
+  - 5432:5432
+  - 8080:80
+```
+After changing ports, run `docker compose up -d mybox` to apply them.
+
+CPU, memory, and process limits use standard Compose options. Limits apply to
+the whole container, supervisor included:
+```yaml
+shm_size: 64m
+memswap_limit: 8g
+
+deploy:
+  resources:
+    limits:
+      cpus: 1
+      memory: 8G
+      pids: 8192
+
+ulimits:
+  nofile:
+    soft: 1024
+    hard: 65536
+  core:
+    soft: 0
+    hard: -1
+```
+
+See [compose.yaml](compose.yaml) for the same options in comments.
+
+### Running Docker inside an instance (dind)
+
+> [!NOTE]
+> The dind variant is currently experimental and has undergone limited testing.
+
+To run Docker containers inside a Vesselbox instance, use the `dind` supervisor 
+variant. `dockerd` runs in the supervisor, so the tenant only needs the Docker
+client.
+
+Inherit from `vesselbox-dind` instead of `vesselbox` (this is the only change):
+```yaml
+services:
+  mybox:
+    hostname: mybox
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox-dind
+
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
+
+    ports:
+      - 12345:22
+
+    volumes:
+      - mybox:/tenant
+
+volumes:
+  mybox:
+```
+
+Install `docker-ce-cli` inside the tenant. `/run/docker.sock` is connected to 
+the supervisor's `dockerd`. Docker data is stored in the tenant volume.
+Containers running on this Docker instance are limited to the same capabilities
+and  privileges as the Tenant.
 
 ## Building from source
+
+The `docker/build.sh` script can build all the images.
 
 The supervisor image is easy to build with docker:
 ```sh
@@ -145,9 +414,12 @@ docker build . -f docker/vesselbox/Dockerfile -t ghcr.io/aaronps/vesselbox/vesse
 docker build . -f docker/vesselbox/Dockerfile -t ghcr.io/aaronps/vesselbox/vesselbox:dind --target dind
 ```
 
+OS images are built from their `docker/<distro>` directory using standard
+`library/<distro>` base images. Example: `./docker/build.sh alpine:3.24 alpine:3.25`
+
 ## Known Limitations
 
-- The Tenant is restricted and can't run docker/containerd/podman. Use the `dind` variant for that and install the docker client inside.
-- Systemd units requiring special operations may not start due to low privileges. On the prebuilt environment images we add configuration and most of them will work.
+- The tenant is restricted and can't run docker/containerd/podman. Use the `dind` variant.
+- Systemd units requiring special operations may not start due to low privileges. On the prebuilt OS images, we include extra configuration so most units work out of the box.
 - If a deployment needs a filesystem mounted (for example an NFS volume), the operator has to mount it externally.
-- Running vesselbox under QEMU user-mode emulation in docker does not work.
+- Running Vesselbox under QEMU user-mode emulation in Docker does not work.

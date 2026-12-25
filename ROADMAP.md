@@ -66,7 +66,7 @@ Some of these might already work; they just haven't been tested yet.
     - [x] Custom volumes limited to Tenant volume
 
 - Operations
-  - [ ] Automated GitHub builds
+  - [x] Automated GitHub builds
   - [ ] Unified vesselbox CLI
   - [ ] Helm chart
   - [ ] Kubernetes manifests
