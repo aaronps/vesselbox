@@ -137,36 +137,36 @@ setup_cloud_init() {
             || die "Could not read password; run again from a terminal or set VESSELBOX_PASSWORD"
     fi
 
-    local user_name user_hash user_lock user_key user_sudo root_hash root_lock root_login
+    local user_name user_hash_line user_lock ssh_key_line user_sudo root_hash_line root_lock root_login
 
     user_name=${VESSELBOX_USER:-vessel}
 
     if [ -n "${VESSELBOX_PASSWORD_HASH:-}" ]; then
-        user_hash=$VESSELBOX_PASSWORD_HASH
+        user_hash_line="hashed_passwd: $VESSELBOX_PASSWORD_HASH"
         user_lock=false
     elif [ -n "${VESSELBOX_PASSWORD:-}" ]; then
-        user_hash=$(printf '%s' "$VESSELBOX_PASSWORD" | mkpasswd) || return 1
+        user_hash_line="hashed_passwd: $(printf '%s' "$VESSELBOX_PASSWORD" | mkpasswd)" || return 1
         user_lock=false
     else
-        user_hash='!'
+        user_hash_line=
         user_lock=true
     fi
 
     if [ -n "${VESSELBOX_ROOT_PASSWORD_HASH:-}" ]; then
-        root_hash=$VESSELBOX_ROOT_PASSWORD_HASH
+        root_hash_line="hashed_passwd: $VESSELBOX_ROOT_PASSWORD_HASH"
         root_lock=false
     elif [ -n "${VESSELBOX_ROOT_PASSWORD:-}" ]; then
-        root_hash=$(printf '%s' "$VESSELBOX_ROOT_PASSWORD" | mkpasswd) || return 1
+        root_hash_line="hashed_passwd: $(printf '%s' "$VESSELBOX_ROOT_PASSWORD" | mkpasswd)" || return 1
         root_lock=false
     else
-        root_hash='!'
+        root_hash_line=
         root_lock=true
     fi
 
     if [ -n "${VESSELBOX_SSH_KEY:-}" ]; then
-        user_key="\"${VESSELBOX_SSH_KEY}\""
+        ssh_key_line="ssh_authorized_keys: [\"${VESSELBOX_SSH_KEY}\"]"
     else
-        user_key=
+        ssh_key_line=
     fi
 
     root_login=${VESSELBOX_SSH_ROOTLOGIN:-prohibit-password}
@@ -178,11 +178,11 @@ setup_cloud_init() {
     fi
 
     VB_USER_NAME=$user_name \
-    VB_USER_HASH=$user_hash \
+    VB_USER_HASH_LINE=$user_hash_line \
     VB_USER_LOCK=$user_lock \
-    VB_USER_SSH_KEY=$user_key \
+    VB_SSH_KEY_LINE=$ssh_key_line \
     VB_USER_SUDO=$user_sudo \
-    VB_ROOT_HASH=$root_hash \
+    VB_ROOT_HASH_LINE=$root_hash_line \
     VB_ROOT_LOCK=$root_lock \
     VB_SSH_ROOTLOGIN=$root_login \
     awk '
@@ -196,14 +196,15 @@ setup_cloud_init() {
         }
         {
             line = $0
-            line = subst(line, "__ROOT_HASH__", ENVIRON["VB_ROOT_HASH"])
+            line = subst(line, "__ROOT_HASH_LINE__", ENVIRON["VB_ROOT_HASH_LINE"])
             line = subst(line, "__ROOT_LOCK__", ENVIRON["VB_ROOT_LOCK"])
             line = subst(line, "__SSH_ROOTLOGIN__", ENVIRON["VB_SSH_ROOTLOGIN"])
             line = subst(line, "__USER_NAME__", ENVIRON["VB_USER_NAME"])
-            line = subst(line, "__USER_HASH__", ENVIRON["VB_USER_HASH"])
+            line = subst(line, "__USER_HASH_LINE__", ENVIRON["VB_USER_HASH_LINE"])
             line = subst(line, "__USER_LOCK__", ENVIRON["VB_USER_LOCK"])
-            line = subst(line, "__USER_SSH_KEY__", ENVIRON["VB_USER_SSH_KEY"])
+            line = subst(line, "__SSH_KEY_LINE__", ENVIRON["VB_SSH_KEY_LINE"])
             line = subst(line, "__USER_SUDO__", ENVIRON["VB_USER_SUDO"])
+            if (line != "" && line ~ /^[[:space:]]+$/) next
             print line
         }
     ' "$USER_DATA_TEMPLATE" \

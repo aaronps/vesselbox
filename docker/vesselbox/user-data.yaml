@@ -10,14 +10,14 @@ apt:
 
 users:
   - name: root
-    hashed_passwd: __ROOT_HASH__
+    __ROOT_HASH_LINE__
     lock_passwd: __ROOT_LOCK__
-    ssh_authorized_keys: [__USER_SSH_KEY__]
+    __SSH_KEY_LINE__
 
   - name: __USER_NAME__
-    hashed_passwd: __USER_HASH__
+    __USER_HASH_LINE__
     lock_passwd: __USER_LOCK__
-    ssh_authorized_keys: [__USER_SSH_KEY__]
+    __SSH_KEY_LINE__
     shell: /bin/bash
     sudo: __USER_SUDO__
 
