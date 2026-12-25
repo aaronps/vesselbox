@@ -1,0 +1,75 @@
+name: Build and release images
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build-images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push supervisor images
+        env:
+          PLATFORMS: linux/amd64,linux/arm64
+        run: docker/build.sh --push vesselbox:latest vesselbox:dind
+
+      - name: Tag versioned images
+        if: github.event_name == 'push'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          docker buildx imagetools create \
+            --tag "ghcr.io/aaronps/vesselbox/vesselbox:${version}" \
+            "ghcr.io/aaronps/vesselbox/vesselbox:latest"
+          docker buildx imagetools create \
+            --tag "ghcr.io/aaronps/vesselbox/vesselbox:${version}-dind" \
+            "ghcr.io/aaronps/vesselbox/vesselbox:dind"
+
+  package-release:
+    if: github.event_name == 'push'
+    needs: build-images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package release archives
+        run: scripts/package-release.sh "${GITHUB_REF_NAME#v}"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          assets=(
+            "dist/vesselbox-${version}.tar.gz"
+            "dist/vesselbox-${version}.zip"
+          )
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi
