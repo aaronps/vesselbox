@@ -10,13 +10,9 @@ Vesselbox separates host administration from guest usage:
 
 Inside the container, Vesselbox splits execution between the Supervisor (its internal init layer, holding extra capabilities) and an isolated, unprivileged Tenant.
 
-
-> [!NOTE]
-> vesselbox is in pre-release development. You are welcome to test it and share feedback.
-
 ## Quick Start
 
-1. Download and extract the package from [Releases](https://github.com/aaronps/vesselbox/releases) (not released yet)
+1. Download and extract the package from [Releases](https://github.com/aaronps/vesselbox/releases)
 2. Open `compose.yaml`, adjust your options, and set a free host port (default is `12345`).
 3. Initialize the environment (you will be prompted to set a password for the `vessel` user):
    ```sh
