@@ -19,6 +19,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${1:-$(git -C "$ROOT" describe --tags --always)}"
+VERSION="${VERSION#v}"
 DIST="$ROOT/dist"
 NAME="vesselbox-$VERSION"
 STAGE="$(mktemp -d)"
@@ -44,6 +45,12 @@ mkdir -p "$STAGE/$NAME/scripts" "$DIST"
 for file in "${FILES[@]}"; do
     cp -p "$ROOT/$file" "$STAGE/$NAME/$file"
 done
+
+# Pin the packaged compose configuration to the images of this release.
+sed -i \
+    -e "s|ghcr.io/aaronps/vesselbox/vesselbox:latest|ghcr.io/aaronps/vesselbox/vesselbox:${VERSION}|" \
+    -e "s|ghcr.io/aaronps/vesselbox/vesselbox:dind|ghcr.io/aaronps/vesselbox/vesselbox:${VERSION}-dind|" \
+    "$STAGE/$NAME/vesselbox.yaml"
 
 tar -C "$STAGE" -czf "$DIST/$NAME.tar.gz" "$NAME"
 (cd "$STAGE" && zip -qr "$DIST/$NAME.zip" "$NAME")
