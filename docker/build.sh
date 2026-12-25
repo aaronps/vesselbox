@@ -23,16 +23,25 @@ ALL_TARGETS=(
 )
 
 usage() {
-  echo "Usage: $0 [--push] <image>..." >&2
+  echo "Usage: $0 [--push] <image>... [-- <docker build args>...]" >&2
   echo "Available images: ${ALL_TARGETS[*]}" >&2
 }
 
 PUSH=0
 requested=()
+extra_args=()
+parsing_options=1
 for arg in "$@"; do
+  if (( ! parsing_options )); then
+    extra_args+=("$arg")
+    continue
+  fi
   case "$arg" in
     --push)
       PUSH=1
+      ;;
+    --)
+      parsing_options=0
       ;;
     -*)
       echo "Unknown option: $arg" >&2
@@ -147,7 +156,7 @@ run_job() {
   local build_start
   build_start=$(date +%s)
   echo "=== [BUILD] $target"
-  if ! "${cmd[@]}" --output "type=image,name=$ref" >"$build_log" 2>&1; then
+  if ! "${cmd[@]}" ${extra_args[@]+"${extra_args[@]}"} --output "type=image,name=$ref" >"$build_log" 2>&1; then
     echo "=== [FAIL]  $target build"
     printf 'build=failed\npush=skipped\n' >"$status_file"
     cat "$build_log"
@@ -165,7 +174,7 @@ run_job() {
   local push_start
   push_start=$(date +%s)
   echo "=== [PUSH]  $target"
-  if ! "${cmd[@]}" --platform "$PLATFORMS" \
+  if ! "${cmd[@]}" ${extra_args[@]+"${extra_args[@]}"} --platform "$PLATFORMS" \
       --output "type=registry,name=$ref,compression=zstd" >"$push_log" 2>&1; then
     echo "=== [FAIL]  $target push"
     echo "push=failed" >>"$status_file"
