@@ -1,0 +1,22 @@
+services:
+  opencode:
+    hostname: opencode
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+    
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/debian:13
+
+    volumes:
+      - opencode:/tenant
+      - ./opencode-user-data.yaml:/config/user-data
+
+    # Exposes: ssh: 10022, opencode: 14096
+    ports:
+      - 10022:22
+      - 14096:49374
+
+volumes:
+  opencode:
