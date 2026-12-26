@@ -27,7 +27,7 @@ Prebuilt OS images are published on `ghcr.io/aaronps/vesselbox`. All of them inc
 | Arch Linux | `ghcr.io/aaronps/vesselbox/archlinux:latest` | systemd, `amd64` only |
 
 You are not limited to these images: many container images can be provisioned
-with `vesselbox-setup --registry` (see [app containers](examples/app-containers/)).
+with `vesselbox-setup --registry` (see [Examples](#examples)).
 
 ## Quick Start
 
@@ -42,6 +42,20 @@ with `vesselbox-setup --registry` (see [app containers](examples/app-containers/
    docker compose up -d
    ssh -p 12345 vessel@localhost
    ```
+
+## Examples
+
+Runnable setups can be found in `examples/`:
+
+- [OpenCode](examples/opencode/): Debian 13 running OpenCode as a user systemd service
+- [Storage](examples/storage/): loop device disk images
+- Convert arbitrary container images into persistent vesselbox:
+  - [code-server](examples/code-server/)
+  - [gitea](examples/gitea/)
+  - [nginx](examples/nginx/)
+  - [openhands](examples/openhands/)
+  - [postgres](examples/postgres/)
+  - [valkey](examples/valkey/)
 
 ## Usage
 
@@ -278,11 +292,11 @@ The hostname is used as the cloud-init instance ID. Changing the `hostname`
 makes cloud-init run again on the next boot. For cloned instances,
 `--reseed` replaces the cloud-init user-data; see [Preparing instances](#preparing-instances).
 
-Examples are available in:
+cloud-config examples are available in:
 
-- [Arch desktop](examples/arch-desktop/) (XFCE, Wayland, VNC, NoVNC, xpra)
-- [Debian desktop](examples/debian-desktop/) (Cinnamon)
-- [App containers](examples/app-containers/) (nginx, postgres, valkey, gitea, code-server, openhands)
+- [Arch desktop](examples/arch-desktop/): XFCE, Wayland, VNC, NoVNC, xpra
+- [Debian desktop](examples/debian-desktop/): Cinnamon
+- [OpenCode](examples/opencode/): Full runnable example
 
 ### Loop devices and disk images
 
