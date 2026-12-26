@@ -255,7 +255,7 @@ They are ignored when `/config/user-data` is provided (see below).
 The prebuilt OS images run `cloud-init` on first boot. You can provide your own
 cloud-config instead of using the default generated user-data:
 
-1. Write a cloud-config file (for examplem, `my-cloud-init.yaml`).
+1. Write a cloud-config file (for example, `my-cloud-init.yaml`).
 2. Mount it at `/config/user-data` when initializing the instance:
    ```yaml
    volumes:
@@ -400,7 +400,7 @@ volumes:
 Install `docker-ce-cli` inside the tenant. `/run/docker.sock` is connected to 
 the supervisor's `dockerd`. Docker data is stored in the tenant volume.
 Containers running on this Docker instance are limited to the same capabilities
-and  privileges as the Tenant.
+and privileges as the tenant.
 
 ## Building from source
 
