@@ -383,10 +383,10 @@ See [compose.yaml](compose.yaml) for the same options in comments.
 
 > [!NOTE]
 > The dind variant is currently experimental and has undergone limited testing.
+> Single containers, multi-service compose projects and image builds should work.
 
-To run Docker containers inside a Vesselbox instance, use the `dind` supervisor 
-variant. `dockerd` runs in the supervisor, so the tenant only needs the Docker
-client.
+To run Docker containers inside a Vesselbox instance, use the `dind` variant. 
+`dockerd` runs in the supervisor, so the tenant only needs the Docker client.
 
 Inherit from `vesselbox-dind` instead of `vesselbox` (this is the only change):
 ```yaml
