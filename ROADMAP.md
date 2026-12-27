@@ -50,10 +50,10 @@ Some of these might already work; they just haven't been tested yet.
   - [x] dind storage using Tenant storage
   - [x] Start dind after Tenant
   - [x] Supervise dind on vesselbox-init
+  - [x] Compose support
+  - [x] Buildkit support
+  - [x] Verify mounts on boot
   - [ ] dockerd configuration
-  - [ ] Compose support
-  - [ ] Buildkit support
-  - [ ] Verify mounts on boot
 
 - dind Security
   - [x] Dind and docker processes invisible to Tenant
@@ -62,7 +62,7 @@ Some of these might already work; they just haven't been tested yet.
   - Volume protection
     - [x] Bind mounts on container creation limited to Tenant volume
     - [x] Protection against malicious symlinks on Tenant mounts
-    - [ ] TOCTOU race on bind mounts
+    - [x] TOCTOU race on bind mounts
     - [x] Custom volumes limited to Tenant volume
 
 - Operations

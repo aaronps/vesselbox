@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -91,18 +90,23 @@ func runRunc() {
 	if index := findCommandIndex(os.Args); index >= 0 {
 		switch command := os.Args[index]; command {
 		case "create", "run":
-			bundle, ok := findOptionValue(os.Args, "--bundle")
+			bundlePath, ok := findOptionValue(os.Args, "--bundle")
 			if !ok {
 				die(fmt.Errorf("%s without --bundle", command))
 			}
 
-			spec := filepath.Join(bundle, "config.json")
+			specFile := filepath.Join(bundlePath, "config.json")
 
-			if err := refuseSymlinkMounts(spec); err != nil {
+			spec, err := readSpec(specFile)
+			if err != nil {
 				die(err)
 			}
 
-			if err := rewriteSpec(spec, configSpec); err != nil {
+			if err := prepareStagingMounts(spec, false); err != nil {
+				die(err)
+			}
+
+			if err := rewriteSpec(spec, configSpec, specFile); err != nil {
 				die(err)
 			}
 
@@ -112,19 +116,41 @@ func runRunc() {
 				die(errors.New("start requires a container id"))
 			}
 
-			if err := refuseStartSymlinkMounts(id); err != nil {
+			stateRootPath := defaultStateRoot
+			if v, ok := findOptionValue(os.Args, "--root"); ok {
+				stateRootPath = v
+			}
+
+			bundlePath, err := findBundlePathForContainerId(stateRootPath, id)
+			if err != nil {
+				die(err)
+			}
+
+			specFile := filepath.Join(bundlePath, "config.json")
+
+			spec, err := readSpec(specFile)
+			if err != nil {
+				die(err)
+			}
+
+			if err := prepareStagingMounts(spec, true); err != nil {
 				die(err)
 			}
 
 		case "exec":
-			// without --process the process settings come from flags, which we
+			// without --process the specPath settings come from flags, which we
 			// do not currently handle
-			process, ok := findOptionValue(os.Args, "--process")
+			specPath, ok := findOptionValue(os.Args, "--process")
 			if !ok {
 				die(errors.New("exec requires --process"))
 			}
 
-			if err := rewriteSpec(process, execSpec); err != nil {
+			spec, err := readSpec(specPath)
+			if err != nil {
+				die(err)
+			}
+
+			if err := rewriteSpec(spec, execSpec, specPath); err != nil {
 				die(err)
 			}
 		}
@@ -207,20 +233,8 @@ func firstArgument(args []string, index int) (string, bool) {
 	return "", false
 }
 
-// stateRoot is the directory runc keeps its container state in.
-func stateRoot() string {
-	if root, ok := findOptionValue(os.Args, "--root"); ok {
-		return root
-	}
-
-	return defaultStateRoot
-}
-
-// bundleFromState reads the bundle runc recorded for a created container;
-// `runc start` gets only the container id. runc keeps the bundle as a
-// `bundle=` entry in the state's labels, not as a field of its own.
-func bundleFromState(root, id string) (string, error) {
-	path := filepath.Join(root, id, "state.json")
+func findBundlePathForContainerId(stateRootPath, containerId string) (string, error) {
+	path := filepath.Join(stateRootPath, containerId, "state.json")
 
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -252,39 +266,23 @@ func bundleFromState(root, id string) (string, error) {
 	return bundle, nil
 }
 
-// refuseStartSymlinkMounts applies the mount check to a container start; the
-// capability and pid namespace rewrites already happened at create.
-func refuseStartSymlinkMounts(id string) error {
-	bundle, err := bundleFromState(stateRoot(), id)
-	if err != nil {
-		return err
-	}
-
-	return refuseSymlinkMounts(filepath.Join(bundle, "config.json"))
-}
-
-func rewriteSpec(path string, kind specKind) error {
-	doc, err := readSpec(path)
-	if err != nil {
-		return err
-	}
-
-	if err := rewriteCapabilities(doc, kind); err != nil {
+func rewriteSpec(spec map[string]any, kind specKind, targetFile string) error {
+	if err := rewriteCapabilities(spec, kind); err != nil {
 		return err
 	}
 
 	if kind == configSpec {
-		if err := rewritePIDNamespace(doc); err != nil {
+		if err := rewritePIDNamespace(spec); err != nil {
 			return err
 		}
 	}
 
-	out, err := encode(doc)
+	out, err := encode(spec)
 	if err != nil {
-		return fmt.Errorf("%s: %v", path, err)
+		return fmt.Errorf("%s: %v", targetFile, err)
 	}
 
-	return os.WriteFile(path, out, 0o600)
+	return os.WriteFile(targetFile, out, 0o600)
 }
 
 func readSpec(path string) (map[string]any, error) {
@@ -303,60 +301,6 @@ func readSpec(path string) (map[string]any, error) {
 	}
 
 	return doc, nil
-}
-
-// tenantView is the mapping the API proxy applies; refusals report sources
-// through it so they read like the paths the tenant wrote.
-func tenantView() mapper {
-	return mapper{root: strings.TrimSuffix(envOr("VESSELBOX_TENANT", tenantRoot), "/")}
-}
-
-// refuseSymlinkMounts rejects a spec whose mount sources are links. The proxy
-// resolves the tenant view into a real path, and a tenant that swaps that path
-// for a link afterwards would make the mount follow it out of its volume.
-// Only the final component is inspected: nothing is dereferenced and the
-// components above it are trusted.
-func refuseSymlinkMounts(specPath string) error {
-	doc, err := readSpec(specPath)
-	if err != nil {
-		return err
-	}
-
-	mounts, _ := doc["mounts"].([]any)
-	view := tenantView()
-
-	for _, entry := range mounts {
-		mount, _ := entry.(map[string]any)
-
-		source, _ := mount["source"].(string)
-		if source == "" {
-			continue
-		}
-
-		shown := view.hostPathToTenant(source)
-
-		info, err := os.Lstat(source)
-		if err != nil {
-			// A missing tail holds no link, so it is not this check's business.
-			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-				continue
-			}
-
-			// the PathError message embeds the bootstrap path; keep the cause
-			var pathErr *fs.PathError
-			if errors.As(err, &pathErr) {
-				err = pathErr.Err
-			}
-
-			return fmt.Errorf("mount source %q: %v", shown, err)
-		}
-
-		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("mount source %q: symlink", shown)
-		}
-	}
-
-	return nil
 }
 
 // rewriteCapabilities replaces the "exiting" capability object or fail if it didn't

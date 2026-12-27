@@ -17,7 +17,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,6 +29,7 @@ import (
 // into the tenant view.
 func TestRemapVolumeDriverOpts(t *testing.T) {
 	root := t.TempDir()
+	setTenantRoot(t, root)
 
 	makeFixtureLink(t, "loop", root+"/loop")
 
@@ -117,7 +117,7 @@ func TestRemapVolumeDriverOpts(t *testing.T) {
 			opts[key] = value
 		}
 
-		err := (mapper{root: root}).remapVolumeDriverOpts(opts)
+		err := (apiMapper{}).remapVolumeDriverOpts(opts)
 
 		if test.wantErr != "" {
 			if err == nil {
@@ -145,28 +145,10 @@ func TestRemapVolumeDriverOpts(t *testing.T) {
 	}
 }
 
-// a refused device keeps the plain text for the tenant and the classified
-// refusal for the log.
-func TestRemapVolumeDriverOptsErrorCause(t *testing.T) {
-	root := t.TempDir()
-	makeFixtureLink(t, "loop", root+"/loop")
-
-	err := (mapper{root: root}).remapVolumeDriverOpts(
-		map[string]any{"type": "none", "o": "bind", "device": "/loop"})
-
-	if err == nil || err.Error() != "device= is forbidden" {
-		t.Fatalf("error %v, want device= is forbidden", err)
-	}
-
-	var denial *refusal
-	if !errors.As(err, &denial) {
-		t.Fatal("the underlying refusal was lost, the log has no class")
-	}
-}
-
 func TestRemapVolumesCreate(t *testing.T) {
 	root := t.TempDir()
-	mapper := mapper{root: root}
+	setTenantRoot(t, root)
+	mapper := apiMapper{}
 
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(`{"Name":"data","Driver":"local","DriverOpts":{"type":"none","o":"bind","device":"/proc"}}`), &doc); err != nil {
@@ -203,7 +185,8 @@ func TestRemapVolumesCreate(t *testing.T) {
 // the same options travel inside --mount type=volume on container create.
 func TestMapHostConfigVolumeMountOptions(t *testing.T) {
 	root := t.TempDir()
-	mapper := mapper{root: root}
+	setTenantRoot(t, root)
+	mapper := apiMapper{}
 
 	hostConfig := map[string]any{
 		"Mounts": []any{
@@ -221,7 +204,7 @@ func TestMapHostConfigVolumeMountOptions(t *testing.T) {
 		},
 	}
 
-	if err := mapper.mapHostConfig(hostConfig); err != nil {
+	if err := mapper.mapHostConfig(hostConfig, "/tmp/staging/test"); err != nil {
 		t.Fatalf("refused: %v", err)
 	}
 
@@ -244,13 +227,14 @@ func TestMapHostConfigVolumeMountOptions(t *testing.T) {
 		},
 	}
 
-	if err := mapper.mapHostConfig(hostConfig); err == nil || err.Error() != "driver is not allowed" {
+	if err := mapper.mapHostConfig(hostConfig, "/tmp/staging/test"); err == nil || err.Error() != "driver is not allowed" {
 		t.Fatalf("error %v, want driver is not allowed", err)
 	}
 }
 
 func TestUnmapVolumeDocument(t *testing.T) {
-	mapper := mapper{root: "/tenant"}
+	setTenantRoot(t, "/tenant")
+	mapper := apiMapper{}
 
 	doc := map[string]any{
 		"Name":       "data",
@@ -289,7 +273,7 @@ func TestUnmapVolumeDocument(t *testing.T) {
 
 // ServeHTTP must refuse plugins before anything touches the upstream.
 func TestServeHTTPRejectsPlugins(t *testing.T) {
-	proxy := &dockerProxy{mapper: &mapper{root: "/tenant"}}
+	proxy := &dockerProxy{mapper: &apiMapper{}}
 
 	for _, path := range []string{"/plugins", "/plugins/pull", "/v1.47/plugins/evil/enable"} {
 		recorder := httptest.NewRecorder()

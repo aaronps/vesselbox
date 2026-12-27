@@ -18,10 +18,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,19 +113,11 @@ func newTenant(t *testing.T) string {
 	return root
 }
 
-func mapperFor(root string) mapper {
-	return mapper{root: root}
-}
-
-func refusalClass(t *testing.T, err error) string {
+func setTenantRoot(t *testing.T, root string) {
 	t.Helper()
-
-	var deny *refusal
-	if !errors.As(err, &deny) {
-		t.Fatalf("expected a refusal, got %v", err)
-	}
-
-	return deny.class
+	previous := tenantRoot
+	tenantRoot = root
+	t.Cleanup(func() { tenantRoot = previous })
 }
 
 func assertContained(t *testing.T, root, got string) {
@@ -141,7 +131,7 @@ func assertContained(t *testing.T, root, got string) {
 // AC-1, AC-2, AC-9, AC-25: absolute sources and links inside the root.
 func TestResolveAbsoluteSource(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
 	cases := []struct{ source, want string }{
 		{"/", root},
@@ -165,7 +155,7 @@ func TestResolveAbsoluteSource(t *testing.T) {
 	}
 
 	for _, test := range cases {
-		got, err := m.tenantPathToHost(test.source)
+		got, err := tenantPathToHost(test.source)
 		if err != nil {
 			t.Errorf("%q: %v", test.source, err)
 			continue
@@ -180,7 +170,7 @@ func TestResolveAbsoluteSource(t *testing.T) {
 
 	// the bootstrap data root is a different, real path; the tenant's
 	// /var/lib/docker is the only answer.
-	got, err := m.tenantPathToHost("/vbspec/abs-storage")
+	got, err := tenantPathToHost("/vbspec/abs-storage")
 	if err != nil || got == "/var/lib/docker" {
 		t.Fatalf("abs-storage resolved to %q, err %v", got, err)
 	}
@@ -189,7 +179,7 @@ func TestResolveAbsoluteSource(t *testing.T) {
 // AC-3: a bootstrap decoy with the same absolute target must not be consulted.
 func TestBootstrapDecoyNotConsulted(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
 	bootstrap := t.TempDir()
 	writeFixture(t, filepath.Join(bootstrap, "chain-b"), "BOOT-B")
@@ -202,7 +192,7 @@ func TestBootstrapDecoyNotConsulted(t *testing.T) {
 	makeFixtureLink(t, bootstrap+"/chain", filepath.Join(root, "vbspec/abschaindecoy"))
 
 	source := "/vbspec/abschaindecoy"
-	got, err := m.tenantPathToHost(source)
+	got, err := tenantPathToHost(source)
 	if err != nil {
 		t.Fatalf("%q: %v", source, err)
 	}
@@ -225,7 +215,7 @@ func TestBootstrapDecoyNotConsulted(t *testing.T) {
 // AC-3, AC-4, AC-15: link targets with .. stay in the tenant and clamp there.
 func TestResolveLinkTargetsInRoot(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
 	cases := []struct{ source, want string }{
 		{"/lab/rel-storage", root + "/var/lib/docker"},
@@ -238,7 +228,7 @@ func TestResolveLinkTargetsInRoot(t *testing.T) {
 	}
 
 	for _, test := range cases {
-		got, err := m.tenantPathToHost(test.source)
+		got, err := tenantPathToHost(test.source)
 		if err != nil {
 			t.Errorf("%q: %v", test.source, err)
 			continue
@@ -255,14 +245,14 @@ func TestResolveLinkTargetsInRoot(t *testing.T) {
 // AC-5: intermediate components and a literal "/tenant" inside the tenant.
 func TestResolveIntermediateLinkAndTenantLiteral(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
-	got, err := m.tenantPathToHost("/vbspec/linkdir/sub/file")
+	got, err := tenantPathToHost("/vbspec/linkdir/sub/file")
 	if err != nil || got != root+"/tmp/vbspec/real/sub/file" {
 		t.Fatalf("intermediate link: %q, %v", got, err)
 	}
 
-	got, err = m.tenantPathToHost("/vbspec/tenantlink")
+	got, err = tenantPathToHost("/vbspec/tenantlink")
 	if err != nil || got != root+"/tenant/vbspec/exists" {
 		t.Fatalf("tenant literal: %q, %v", got, err)
 	}
@@ -275,7 +265,7 @@ func TestResolveIntermediateLinkAndTenantLiteral(t *testing.T) {
 // AC-6: dangling and ENOTDIR sources are accepted and nothing is created.
 func TestResolveDanglingCreatesNothing(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
 	before := snapshotTree(t, root)
 
@@ -288,7 +278,7 @@ func TestResolveDanglingCreatesNothing(t *testing.T) {
 	}
 
 	for _, test := range cases {
-		got, err := m.tenantPathToHost(test.source)
+		got, err := tenantPathToHost(test.source)
 		if err != nil {
 			t.Errorf("%q: %v", test.source, err)
 			continue
@@ -316,22 +306,18 @@ func TestResolveDanglingCreatesNothing(t *testing.T) {
 // AC-7: every link cycle is a deterministic PROXY-SYM-LOOP naming the source.
 func TestRefuseSymlinkLoops(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
 	for _, source := range []string{"/vbspec/loop", "/vbspec/loop-a", "/vbspec/loop-c"} {
 		first := ""
 		for attempt := 0; attempt < 2; attempt++ {
-			got, err := m.tenantPathToHost(source)
+			got, err := tenantPathToHost(source)
 			if err == nil {
-				t.Fatalf("%q: expected a refusal, got %q", source, got)
+				t.Fatalf("%q: expected an error, got %q", source, got)
 			}
 
 			if got != "" {
-				t.Fatalf("%q: refusal returned a path %q", source, got)
-			}
-
-			if class := refusalClass(t, err); class != refusalLoop {
-				t.Fatalf("%q: class %q, want %q", source, class, refusalLoop)
+				t.Fatalf("%q: error returned a path %q", source, got)
 			}
 
 			want := fmt.Sprintf("mount source %q: symlink loop", source)
@@ -351,10 +337,11 @@ func TestRefuseSymlinkLoops(t *testing.T) {
 // AC-8a, T26, T27: volume identifiers never touch the filesystem.
 func TestVolumeIdentifierPassThrough(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "gone")
-	m := mapperFor(root)
+	setTenantRoot(t, root)
+	m := apiMapper{}
 
 	for _, source := range []string{"", "myvol", "MyVol", "my.vol_1-2", "0abc"} {
-		got, err := m.tenantPathToHost(source)
+		got, err := tenantPathToHost(source)
 		if err != nil || got != source {
 			t.Fatalf("%q: got %q, %v; want it unchanged", source, got, err)
 		}
@@ -368,7 +355,7 @@ func TestVolumeIdentifierPassThrough(t *testing.T) {
 		},
 	}
 
-	if err := m.mapHostConfig(hostConfig); err != nil {
+	if err := m.mapHostConfig(hostConfig, "/tmp/staging/test"); err != nil {
 		t.Fatalf("volume identifiers were resolved: %v", err)
 	}
 
@@ -382,13 +369,9 @@ func TestVolumeIdentifierPassThrough(t *testing.T) {
 
 	// every other non-absolute form is a path and needs a resolvable root.
 	for _, source := range []string{".", "..", ".hidden", "-bad", "foo/bar", "with space"} {
-		got, err := m.tenantPathToHost(source)
+		got, err := tenantPathToHost(source)
 		if err == nil || got != "" {
-			t.Fatalf("%q: got %q, %v; want a refusal", source, got, err)
-		}
-
-		if class := refusalClass(t, err); class != refusalResolve {
-			t.Fatalf("%q: class %q, want %q", source, class, refusalResolve)
+			t.Fatalf("%q: got %q, %v; want an error", source, got, err)
 		}
 	}
 }
@@ -396,7 +379,7 @@ func TestVolumeIdentifierPassThrough(t *testing.T) {
 // AC-8b, T30, T33, T35: path-like relative sources resolve against the root.
 func TestPathLikeRelativeSources(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
 	cases := []struct{ source, want string }{
 		{"foo/bar", root + "/foo/bar"},
@@ -411,7 +394,7 @@ func TestPathLikeRelativeSources(t *testing.T) {
 	}
 
 	for _, test := range cases {
-		got, err := m.tenantPathToHost(test.source)
+		got, err := tenantPathToHost(test.source)
 		if err != nil {
 			t.Errorf("%q: %v", test.source, err)
 			continue
@@ -432,7 +415,8 @@ func TestPathLikeRelativeSources(t *testing.T) {
 // AC-9, T31, T21, T22, T29: -v and --mount are identical, options preserved.
 func TestBindsMountsDevicesParity(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
+	m := apiMapper{}
 
 	hostConfig := map[string]any{
 		"Binds": []any{
@@ -452,15 +436,16 @@ func TestBindsMountsDevicesParity(t *testing.T) {
 		},
 	}
 
-	if err := m.mapHostConfig(hostConfig); err != nil {
+	stageBase := "/tmp/staging/test"
+	if err := m.mapHostConfig(hostConfig, stageBase); err != nil {
 		t.Fatalf("mapHostConfig: %v", err)
 	}
 
 	binds := hostConfig["Binds"].([]any)
 	mounts := hostConfig["Mounts"].([]any)
 
-	wantChain := root + "/vbspec/bin/program-a"
-	wantStorage := root + "/var/lib/docker"
+	wantChain := stageBase + "/vbspec/bin/program"
+	wantStorage := stageBase + "/vbspec/abs-storage"
 
 	if got := binds[0]; got != wantChain+":/d:ro" {
 		t.Fatalf("bind 0: %v", got)
@@ -494,7 +479,7 @@ func TestBindsMountsDevicesParity(t *testing.T) {
 		t.Fatalf("tmpfs mount gained a source: %v", mounts[3])
 	}
 
-	if got := hostConfig["Devices"].([]any)[0].(map[string]any)["PathOnHost"]; got != root+"/etc/hostname" {
+	if got := hostConfig["Devices"].([]any)[0].(map[string]any)["PathOnHost"]; got != stageBase+"/vbspec/abs-file" {
 		t.Fatalf("device path: %v", got)
 	}
 
@@ -507,7 +492,7 @@ func TestBindsMountsDevicesParity(t *testing.T) {
 // AC-10, T28, T34: client .. components clamp at the root and are never refused.
 func TestClientDotComponentsClamped(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
 	cases := []struct{ source, want string }{
 		{"/lab/../var/lib/docker", root + "/var/lib/docker"},
@@ -520,7 +505,7 @@ func TestClientDotComponentsClamped(t *testing.T) {
 	}
 
 	for _, test := range cases {
-		got, err := m.tenantPathToHost(test.source)
+		got, err := tenantPathToHost(test.source)
 		if err != nil {
 			t.Errorf("%q: refused: %v", test.source, err)
 			continue
@@ -537,7 +522,7 @@ func TestClientDotComponentsClamped(t *testing.T) {
 // AC-11: hostile sources never produce an out-of-root path or a silent failure.
 func TestHostileSourcesStayContained(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
 
 	sources := []string{
 		"/", "//", "///", "/.", "/./././", "/..", "/../..", "/../../..",
@@ -555,15 +540,8 @@ func TestHostileSourcesStayContained(t *testing.T) {
 	}
 
 	for _, source := range sources {
-		got, err := m.tenantPathToHost(source)
+		got, err := tenantPathToHost(source)
 		if err != nil {
-			class := refusalClass(t, err)
-			switch class {
-			case refusalLoop, refusalEscape, refusalResolve:
-			default:
-				t.Errorf("%q: unknown refusal class %q", source, class)
-			}
-
 			if !strings.Contains(err.Error(), strings.ReplaceAll(source, "\x00", "\\x00")) {
 				t.Errorf("%q: message does not name the source: %v", source, err)
 			}
@@ -575,7 +553,7 @@ func TestHostileSourcesStayContained(t *testing.T) {
 	}
 }
 
-// AC-12: a root that cannot be opened is a PROXY-RESOLVE refusal, not a path.
+// AC-12: a root that cannot be opened is an error, not a path.
 func TestFailClosedOnUnresolvableRoot(t *testing.T) {
 	parent := t.TempDir()
 
@@ -590,29 +568,26 @@ func TestFailClosedOnUnresolvableRoot(t *testing.T) {
 	writeFixture(t, rootFile, "x")
 
 	for _, root := range []string{gone, rootFile} {
-		m := mapperFor(root)
+		setTenantRoot(t, root)
 
 		for _, source := range []string{"/etc/hostname", "foo/bar", "..", "./x"} {
-			got, err := m.tenantPathToHost(source)
+			got, err := tenantPathToHost(source)
 			if err == nil || got != "" {
-				t.Fatalf("%s %q: got %q, %v; want a refusal", root, source, got, err)
-			}
-
-			if class := refusalClass(t, err); class != refusalResolve {
-				t.Fatalf("%s %q: class %q, want %q", root, source, class, refusalResolve)
+				t.Fatalf("%s %q: got %q, %v; want an error", root, source, got, err)
 			}
 
 			if !strings.Contains(err.Error(), fmt.Sprintf("%q", source)) {
-				t.Fatalf("%s %q: refusal does not name the source: %v", root, source, err)
+				t.Fatalf("%s %q: error does not name the source: %v", root, source, err)
 			}
 		}
 	}
 }
 
-// FR-16: the create request keeps everything but the mapped source fields.
+// FR-16: the create request keeps everything but the staged source fields.
 func TestRemapContainersCreate(t *testing.T) {
 	root := newTenant(t)
-	m := mapperFor(root)
+	setTenantRoot(t, root)
+	m := apiMapper{}
 
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(`{"Image":"debian:13","Env":["A=B"],"HostConfig":{"Binds":["/vbspec/exists:/d:ro"],"Mounts":[{"Type":"bind","Source":"/vbspec/abs-file","Target":"/f"}],"Devices":[{"PathOnHost":"/vbspec/abs-file","PathInContainer":"/dev/x"}]}}`), &doc); err != nil {
@@ -632,15 +607,22 @@ func TestRemapContainersCreate(t *testing.T) {
 	}
 
 	hostConfig := doc["HostConfig"].(map[string]any)
-	if got := hostConfig["Binds"].([]any)[0]; got != root+"/vbspec/exists:/d:ro" {
-		t.Fatalf("Bind: %v", got)
+	bind := hostConfig["Binds"].([]any)[0].(string)
+	bindSource, _, _ := strings.Cut(bind, ":")
+	stageBase, ok := maybeExtractStagingBase(bindSource)
+	if !ok {
+		t.Fatalf("Bind is not staged: %v", bind)
 	}
 
-	if got := hostConfig["Mounts"].([]any)[0].(map[string]any)["Source"]; got != root+"/etc/hostname" {
+	if bind != stageBase+"/vbspec/exists:/d:ro" {
+		t.Fatalf("Bind: %v", bind)
+	}
+
+	if got := hostConfig["Mounts"].([]any)[0].(map[string]any)["Source"]; got != stageBase+"/vbspec/abs-file" {
 		t.Fatalf("Mount: %v", got)
 	}
 
-	if got := hostConfig["Devices"].([]any)[0].(map[string]any)["PathOnHost"]; got != root+"/etc/hostname" {
+	if got := hostConfig["Devices"].([]any)[0].(map[string]any)["PathOnHost"]; got != stageBase+"/vbspec/abs-file" {
 		t.Fatalf("Device: %v", got)
 	}
 
@@ -658,16 +640,29 @@ func TestRemapContainersCreate(t *testing.T) {
 		t.Fatalf("fixture is not JSON: %v", err)
 	}
 
-	if err := m.remapContainersCreate(loopDoc); err == nil {
-		t.Fatal("loop request: want a refusal")
-	} else if class := refusalClass(t, err); class != refusalLoop {
-		t.Fatalf("loop request: class %q", class)
+	if err := m.remapContainersCreate(loopDoc); err != nil {
+		t.Fatalf("loop request should stage without resolving links: %v", err)
+	}
+
+	loopSource := loopDoc["HostConfig"].(map[string]any)["Binds"].([]any)[0].(string)
+	loopPath, _, _ := strings.Cut(loopSource, ":")
+	loopBase, ok := maybeExtractStagingBase(loopPath)
+	if !ok {
+		t.Fatalf("loop bind is not staged: %v", loopSource)
+	}
+
+	if loopBase == stageBase {
+		t.Fatalf("loop create reused staging path %v", loopBase)
+	}
+
+	if want := loopBase + "/vbspec/loop:/d"; loopSource != want {
+		t.Fatalf("loop bind = %v, want %v", loopSource, want)
 	}
 }
 
 // FR-9: the reply mapping is unchanged; it is a pure prefix strip.
 func TestReplyMappingUnchanged(t *testing.T) {
-	m := mapperFor("/tenant")
+	setTenantRoot(t, "/tenant")
 
 	cases := []struct{ host, tenant string }{
 		{"/tenant", "/"},
@@ -679,29 +674,9 @@ func TestReplyMappingUnchanged(t *testing.T) {
 	}
 
 	for _, test := range cases {
-		if got := m.hostPathToTenant(test.host); got != test.tenant {
+		if got := hostPathToTenant(test.host); got != test.tenant {
 			t.Errorf("%q: got %q, want %q", test.host, got, test.tenant)
 		}
-	}
-}
-
-// FR-12, NFR-7: every refusal is one log line with class and source.
-func TestRefusalLogging(t *testing.T) {
-	var captured bytes.Buffer
-
-	previous := log.Writer()
-	log.SetOutput(&captured)
-	defer log.SetOutput(previous)
-
-	logRefusal(&refusal{class: refusalLoop, source: "/vbspec/loop", root: "/tenant"})
-
-	line := captured.String()
-	if !strings.Contains(line, refusalLoop) || !strings.Contains(line, "/vbspec/loop") {
-		t.Fatalf("log line: %q", line)
-	}
-
-	if strings.Count(strings.TrimSuffix(line, "\n"), "\n") != 0 {
-		t.Fatalf("refusal logged more than one line: %q", line)
 	}
 }
 

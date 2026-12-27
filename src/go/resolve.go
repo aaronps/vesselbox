@@ -20,17 +20,12 @@ package main
 import (
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"syscall"
 	"unsafe"
 )
 
 const (
-	refusalLoop    = "PROXY-SYM-LOOP"
-	refusalEscape  = "PROXY-ESCAPE"
-	refusalResolve = "PROXY-RESOLVE"
-
 	// O_PATH is missing from the syscall package on some architectures; the
 	// value is the same on every Linux architecture.
 	oPath = 0x200000
@@ -40,48 +35,27 @@ const (
 	maxSymlinks = 40
 )
 
-// refusal is a mount source the proxy does not hand to dockerd.
-type refusal struct {
-	class  string
-	source string
-	root   string
-	reason string
-}
+var errSourceMissing = errors.New("source does not exist")
 
-func (r *refusal) Error() string {
-	switch r.class {
-	case refusalLoop:
-		return fmt.Sprintf("mount source %q: symlink loop", r.source)
+type resolveMode int
 
-	case refusalEscape:
-		return fmt.Sprintf("mount source %q escapes %s", r.source, r.root)
+const (
+	resolvePath resolveMode = iota
+	resolveExisting
+	resolveCreate
+)
 
-	default:
-		return fmt.Sprintf("mount source %q: %s", r.source, r.reason)
-	}
-}
-
-// logRefusal records one line for every request the proxy refuses, naming the
-// class and the client-supplied source.
-func logRefusal(err error) {
-	var deny *refusal
-	if errors.As(err, &deny) {
-		log.Printf("%s: %s: %v", prog, deny.class, err)
-		return
-	}
-
-	log.Printf("%s: %v", prog, err)
-}
-
-// resolveSource maps a tenant-view path to the bootstrap path dockerd must
-// mount. The tenant root is "/" for the whole resolution: absolute link
-// targets restart there, ".." is clamped there, every component is opened with
-// O_NOFOLLOW and the only absolute path given to the kernel is the root
-// itself. The result therefore contains no symlink and never leaves the root.
-func (m mapper) resolveSource(source string) (string, error) {
-	rootFD, err := syscall.Open(m.root, oPath|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
+// resolves a tenant-view path inside the tenant root. Absolute
+// link targets restart at the root, ".." is clamped there, every component is
+// opened with O_NOFOLLOW and the only absolute path given to the kernel is the
+// root itself. resolvePath returns the resulting host path even when the tail
+// does not exist. resolveExisting returns errSourceMissing when the path does
+// not exist. resolveCreate creates missing directories relative to opened
+// parents.
+func resolveTenantPath(source string, mode resolveMode) (string, error) {
+	rootFD, err := syscall.Open(tenantRoot, oPath|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
 	if err != nil {
-		return "", &refusal{class: refusalResolve, source: source, root: m.root, reason: err.Error()}
+		return "", fmt.Errorf("resolveTenantPath %q: %v", source, err)
 	}
 	defer syscall.Close(rootFD)
 
@@ -91,6 +65,7 @@ func (m mapper) resolveSource(source string) (string, error) {
 	closeDir := func() {
 		if dirOwned {
 			syscall.Close(dirFD)
+			dirFD = rootFD
 			dirOwned = false
 		}
 	}
@@ -116,7 +91,7 @@ func (m mapper) resolveSource(source string) (string, error) {
 
 			parentFD, err := syscall.Openat(dirFD, "..", oPath|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
 			if err != nil {
-				return "", &refusal{class: refusalResolve, source: source, root: m.root, reason: err.Error()}
+				return "", fmt.Errorf("resolveTenantPath %q: %v", source, err)
 			}
 
 			closeDir()
@@ -127,20 +102,33 @@ func (m mapper) resolveSource(source string) (string, error) {
 
 		fd, err := syscall.Openat(dirFD, component, oPath|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
 		if err != nil {
-			if err == syscall.ENOENT || err == syscall.ENOTDIR {
-				// Nothing below here exists, so the remaining components are
-				// lexical and cannot involve a link.
+			if err == syscall.ENOENT || (err == syscall.ENOTDIR && mode == resolvePath) {
+				if mode == resolvePath {
+					// Nothing below here exists, so the remaining components
+					// are lexical and cannot involve a link.
+					resolved = appendTail(resolved, append([]string{component}, pending...))
+					return containPathToPrefix(resolved, source)
+				}
+
+				if mode == resolveExisting {
+					return "", errSourceMissing
+				}
+
 				resolved = appendTail(resolved, append([]string{component}, pending...))
-				return m.contain(resolved, source)
+				if err := openOrCreateResolved(rootFD, resolved, source); err != nil {
+					return "", err
+				}
+
+				return containPathToPrefix(resolved, source)
 			}
 
-			return "", &refusal{class: refusalResolve, source: source, root: m.root, reason: err.Error()}
+			return "", fmt.Errorf("resolveTenantPath %q: %v", source, err)
 		}
 
 		var stat syscall.Stat_t
 		if err := syscall.Fstat(fd, &stat); err != nil {
 			syscall.Close(fd)
-			return "", &refusal{class: refusalResolve, source: source, root: m.root, reason: err.Error()}
+			return "", fmt.Errorf("resolveTenantPath %q: %v", source, err)
 		}
 
 		switch stat.Mode & syscall.S_IFMT {
@@ -149,19 +137,18 @@ func (m mapper) resolveSource(source string) (string, error) {
 
 			links++
 			if links > maxSymlinks {
-				return "", &refusal{class: refusalLoop, source: source, root: m.root}
+				return "", fmt.Errorf("resolveTenantPath %q: symlink loop", source)
 			}
 
 			target, err := readlinkAt(dirFD, component)
 			if err != nil {
-				return "", &refusal{class: refusalResolve, source: source, root: m.root, reason: err.Error()}
+				return "", fmt.Errorf("resolveTenantPath %q: %v", source, err)
 			}
 
 			if strings.HasPrefix(target, "/") {
 				// an absolute target starts at the tenant root, never at the
 				// bootstrap root.
 				closeDir()
-				dirFD = rootFD
 				resolved = resolved[:0]
 			}
 
@@ -173,20 +160,31 @@ func (m mapper) resolveSource(source string) (string, error) {
 			resolved = append(resolved, component)
 
 		default:
-			syscall.Close(fd)
-			resolved = append(resolved, component)
+			if mode == resolvePath {
+				syscall.Close(fd)
+				resolved = append(resolved, component)
 
-			if len(pending) > 0 {
-				// A non-directory with components left over: ENOTDIR for the
-				// daemon, but a dangling path for us.
-				resolved = appendTail(resolved, pending)
+				if len(pending) > 0 {
+					// A non-directory with components left over: ENOTDIR for the
+					// daemon, but a dangling path for us.
+					resolved = appendTail(resolved, pending)
+				}
+
+				return containPathToPrefix(resolved, source)
 			}
 
-			return m.contain(resolved, source)
+			if hasPathComponent(pending) {
+				syscall.Close(fd)
+				return "", fmt.Errorf("resolveTenantPath %q: %v", source, syscall.ENOTDIR)
+			}
+
+			syscall.Close(fd)
+			resolved = append(resolved, component)
+			return containPathToPrefix(resolved, source)
 		}
 	}
 
-	return m.contain(resolved, source)
+	return containPathToPrefix(resolved, source)
 }
 
 // appendTail cleans components that do not exist. A non-existent tail holds no
@@ -210,16 +208,60 @@ func appendTail(resolved []string, tail []string) []string {
 	return resolved
 }
 
-// contain applies the final containment assertion to the resolved components.
-// It is unreachable by construction and turns a resolver bug into a refusal.
-func (m mapper) contain(resolved []string, source string) (string, error) {
-	result := m.root
-	if len(resolved) > 0 {
-		result = m.root + "/" + strings.Join(resolved, "/")
+func hasPathComponent(pending []string) bool {
+	for _, component := range pending {
+		if component != "" && component != "." {
+			return true
+		}
 	}
 
-	if result != m.root && !strings.HasPrefix(result, m.root+"/") {
-		return "", &refusal{class: refusalEscape, source: source, root: m.root}
+	return false
+}
+
+// openOrCreateResolved walks resolved from the root, creating missing
+// directories with mkdirat relative to opened parents.
+func openOrCreateResolved(rootFD int, resolved []string, source string) error {
+	current := rootFD
+	owned := false
+
+	closeCurrent := func() {
+		if owned {
+			syscall.Close(current)
+		}
+	}
+	defer closeCurrent()
+
+	for _, component := range resolved {
+		fd, err := syscall.Openat(current, component, oPath|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+		if err == syscall.ENOENT {
+			if err := syscall.Mkdirat(current, component, 0o755); err != nil && err != syscall.EEXIST {
+				return fmt.Errorf("openOrCreateResolved %q: %v", source, err)
+			}
+
+			fd, err = syscall.Openat(current, component, oPath|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+		}
+
+		if err != nil {
+			return fmt.Errorf("openOrCreateResolved %q: %v", source, err)
+		}
+
+		closeCurrent()
+		current, owned = fd, true
+	}
+
+	return nil
+}
+
+// applies the final containment assertion to the resolved components.
+// It is unreachable by construction and turns a resolver bug into an error.
+func containPathToPrefix(resolvedPathComponents []string, originalPath string) (string, error) {
+	result := tenantRoot
+	if len(resolvedPathComponents) > 0 {
+		result = tenantRoot + "/" + strings.Join(resolvedPathComponents, "/")
+	}
+
+	if result != tenantRoot && !strings.HasPrefix(result, tenantRoot+"/") {
+		return "", fmt.Errorf("containPathToPrefix logic error: %q escapes %s", originalPath, tenantRoot)
 	}
 
 	return result, nil

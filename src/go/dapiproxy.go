@@ -34,27 +34,27 @@ import (
 	"time"
 )
 
+// tenantRoot is a variable instead of a constant so we can do some "testing"
+var tenantRoot = "/tenant"
+
 const (
-	tenantRoot     = "/tenant"
 	listenSocket   = "/run/vesselbox-docker.sock"
 	upstreamSocket = "/run/docker.sock"
 
 	socketMode = 0o660
 )
 
-type mapper struct {
-	root string
-}
+type apiMapper struct{}
 
 // turns a tenant path into the path dockerd sees.
-func (m mapper) tenantPathToHost(p string) (string, error) {
+func tenantPathToHost(p string) (string, error) {
 	// an empty source is an anonymous volume and a bare name is a named
 	// volume; neither denotes a path, so neither touches the filesystem.
 	if p == "" || isVolumeIdentifier(p) {
 		return p, nil
 	}
 
-	return m.resolveSource(p)
+	return resolveTenantPath(p, resolvePath)
 }
 
 // isVolumeIdentifier reports whether s is docker's named-volume form: no
@@ -82,19 +82,23 @@ func isVolumeIdentifier(s string) bool {
 }
 
 // turns a path dockerd reports back into the path tenant sees.
-func (m mapper) hostPathToTenant(p string) string {
-	if p == m.root {
+func hostPathToTenant(p string) string {
+	if tenantPath, ok := maybeExtractTenantPath(p); ok {
+		return tenantPath
+	}
+
+	if p == tenantRoot {
 		return "/"
 	}
 
-	if rest, ok := strings.CutPrefix(p, m.root+"/"); ok {
+	if rest, ok := strings.CutPrefix(p, tenantRoot+"/"); ok {
 		return "/" + rest
 	}
 
 	return p
 }
 
-func (m mapper) mapHostConfig(hostConfig map[string]any) error {
+func (m apiMapper) mapHostConfig(hostConfig map[string]any, stageBase string) error {
 	if binds, ok := hostConfig["Binds"].([]any); ok {
 		for i, entry := range binds {
 			value, ok := entry.(string)
@@ -109,7 +113,7 @@ func (m mapper) mapHostConfig(hostConfig map[string]any) error {
 				continue
 			}
 
-			mapped, err := m.tenantPathToHost(parts[0])
+			mapped, err := tenantPathToStaging(parts[0], stageBase)
 			if err != nil {
 				return err
 			}
@@ -134,17 +138,36 @@ func (m mapper) mapHostConfig(hostConfig map[string]any) error {
 				continue
 			}
 
-			source, ok := mount["Source"].(string)
+			mountSource, ok := mount["Source"].(string)
 			if !ok {
 				continue
 			}
 
-			mapped, err := m.tenantPathToHost(source)
+			bindOptions, _ := mount["BindOptions"].(map[string]any)
+			createMountpoint, _ := bindOptions["CreateMountpoint"].(bool)
+			if !createMountpoint {
+				if _, err := resolveTenantPath(mountSource, resolveExisting); err != nil {
+					if errors.Is(err, errSourceMissing) {
+						return fmt.Errorf("bind source path does not exist: %s", mountSource)
+					}
+
+					return err
+				}
+			}
+
+			mapped, err := tenantPathToStaging(mountSource, stageBase)
 			if err != nil {
 				return err
 			}
 
 			mount["Source"] = mapped
+
+			if bindOptions == nil {
+				bindOptions = map[string]any{}
+				mount["BindOptions"] = bindOptions
+			}
+
+			bindOptions["CreateMountpoint"] = true
 		}
 	}
 
@@ -155,12 +178,12 @@ func (m mapper) mapHostConfig(hostConfig map[string]any) error {
 				continue
 			}
 
-			source, ok := device["PathOnHost"].(string)
+			devicePath, ok := device["PathOnHost"].(string)
 			if !ok {
 				continue
 			}
 
-			mapped, err := m.tenantPathToHost(source)
+			mapped, err := tenantPathToStaging(devicePath, stageBase)
 			if err != nil {
 				return err
 			}
@@ -173,7 +196,7 @@ func (m mapper) mapHostConfig(hostConfig map[string]any) error {
 }
 
 // walks a container object or a list of them and undoes what mapHostConfig does.
-func (m mapper) unmapResponseDocument(doc any) {
+func (m apiMapper) unmapResponseDocument(doc any) {
 	switch value := doc.(type) {
 	case []any:
 		for _, entry := range value {
@@ -194,7 +217,7 @@ func (m mapper) unmapResponseDocument(doc any) {
 						continue
 					}
 
-					parts[0] = m.hostPathToTenant(parts[0])
+					parts[0] = hostPathToTenant(parts[0])
 					binds[i] = strings.Join(parts, ":")
 				}
 			}
@@ -215,7 +238,7 @@ func (m mapper) unmapResponseDocument(doc any) {
 	}
 }
 
-func (m mapper) unmapEntries(entries []any, key string) {
+func (m apiMapper) unmapEntries(entries []any, key string) {
 	for _, entry := range entries {
 		item, ok := entry.(map[string]any)
 		if !ok {
@@ -227,11 +250,11 @@ func (m mapper) unmapEntries(entries []any, key string) {
 			continue
 		}
 
-		item[key] = m.hostPathToTenant(value)
+		item[key] = hostPathToTenant(value)
 	}
 }
 
-func (m mapper) unmapVolumeDocument(doc any) {
+func (m apiMapper) unmapVolumeDocument(doc any) {
 	switch value := doc.(type) {
 	case []any:
 		for _, entry := range value {
@@ -246,24 +269,30 @@ func (m mapper) unmapVolumeDocument(doc any) {
 		if options, ok := value["Options"].(map[string]any); ok {
 			for key, entry := range options {
 				if text, ok := entry.(string); ok {
-					options[key] = m.hostPathToTenant(text)
+					options[key] = hostPathToTenant(text)
 				}
 			}
 		}
 	}
 }
 
-// prefixes the paths of a container create request.
-func (m mapper) remapContainersCreate(doc map[string]any) error {
+// rewrites the mount paths of a container create request into a fresh staging
+// tree.
+func (m apiMapper) remapContainersCreate(doc map[string]any) error {
 	hostConfig, ok := doc["HostConfig"].(map[string]any)
 	if !ok {
 		return nil
 	}
 
-	return m.mapHostConfig(hostConfig)
+	stageBase, err := newStagingPath()
+	if err != nil {
+		return err
+	}
+
+	return m.mapHostConfig(hostConfig, stageBase)
 }
 
-func (m mapper) remapVolumesCreate(doc map[string]any) error {
+func (m apiMapper) remapVolumesCreate(doc map[string]any) error {
 	if driver, ok := doc["Driver"].(string); ok && driver != "" && driver != "local" {
 		return errors.New("driver is not allowed")
 	}
@@ -276,7 +305,7 @@ func (m mapper) remapVolumesCreate(doc map[string]any) error {
 	return m.remapVolumeDriverOpts(opts)
 }
 
-func (m mapper) remapVolumeDriverOpts(opts map[string]any) error {
+func (m apiMapper) remapVolumeDriverOpts(opts map[string]any) error {
 	if len(opts) == 0 {
 		return nil
 	}
@@ -309,15 +338,15 @@ func (m mapper) remapVolumeDriverOpts(opts map[string]any) error {
 }
 
 // translates the path in device= into the tenant view.
-func (m mapper) remapVolumeDevice(opts map[string]any) error {
-	device, ok := opts["device"].(string)
-	if !ok || !strings.HasPrefix(device, "/") {
+func (m apiMapper) remapVolumeDevice(opts map[string]any) error {
+	devicePath, ok := opts["device"].(string)
+	if !ok || !strings.HasPrefix(devicePath, "/") {
 		return errors.New("device= is not a path")
 	}
 
-	mapped, err := m.tenantPathToHost(device)
+	mapped, err := tenantPathToHost(devicePath)
 	if err != nil {
-		return simpleError{msg: "device= is forbidden", cause: err}
+		return errors.New("device= is forbidden")
 	}
 
 	opts["device"] = mapped
@@ -325,7 +354,7 @@ func (m mapper) remapVolumeDevice(opts map[string]any) error {
 }
 
 // handle --mount type=volume entry
-func (m mapper) remapMountVolumeOptions(mount map[string]any) error {
+func (m apiMapper) remapMountVolumeOptions(mount map[string]any) error {
 	if kind, _ := mount["Type"].(string); kind != "volume" {
 		return nil
 	}
@@ -344,26 +373,16 @@ func (m mapper) remapMountVolumeOptions(mount map[string]any) error {
 		return errors.New("driver is not allowed")
 	}
 
-	options, ok := driverConfig["Options"].(map[string]any)
+	volumeDriverOptions, ok := driverConfig["Options"].(map[string]any)
 	if !ok {
 		return nil
 	}
 
-	return m.remapVolumeDriverOpts(options)
+	return m.remapVolumeDriverOpts(volumeDriverOptions)
 }
-
-// msg is for user, cause is for the log
-type simpleError struct {
-	msg   string
-	cause error
-}
-
-func (e simpleError) Error() string { return e.msg }
-
-func (e simpleError) Unwrap() error { return e.cause }
 
 type dockerProxy struct {
-	mapper *mapper
+	mapper *apiMapper
 	proxy  *httputil.ReverseProxy
 }
 
@@ -400,7 +419,7 @@ func (p *dockerProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err != nil {
-			logRefusal(err)
+			log.Printf("%s: %v", prog, err)
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -495,7 +514,6 @@ func remapResponseBody(res *http.Response, fn func(doc any)) error {
 }
 
 func runAPIProxy() {
-	root := envOr("VESSELBOX_TENANT", tenantRoot)
 	listen := envOr("VESSELBOX_DOCKER_SOCK", listenSocket)
 	upstream := envOr("VESSELBOX_DOCKER_UPSTREAM", upstreamSocket)
 
@@ -504,7 +522,7 @@ func runAPIProxy() {
 		log.Fatalf("%s: %v", prog, err)
 	}
 
-	p := &dockerProxy{mapper: &mapper{root: strings.TrimSuffix(root, "/")}}
+	p := &dockerProxy{mapper: &apiMapper{}}
 
 	p.proxy = &httputil.ReverseProxy{
 		Director: func(r *http.Request) {
@@ -537,7 +555,9 @@ func runAPIProxy() {
 		log.Fatalf("%s: %v", prog, err)
 	}
 
-	log.Printf("%s: %s -> %s, tenant root %s", prog, listen, upstream, p.mapper.root)
+	log.Printf("%s: %s -> %s, tenant root %s", prog, listen, upstream, tenantRoot)
+
+	go runStagingCleanup(upstream)
 
 	server := &http.Server{
 		Handler:           p,
