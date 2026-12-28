@@ -1016,7 +1016,7 @@ static void supervise_tenant(const char *root, char **cmd)
     close(sync_sock[0]);
 
     if (dind_ready)
-        start_dind_server();
+        start_dind_server(root);
 
     /* created after the clone so the fd cannot leak into the tenant */
     int sfd = signalfd(-1, &block, SFD_CLOEXEC | SFD_NONBLOCK);

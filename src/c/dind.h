@@ -21,6 +21,6 @@
 
 bool has_dockerd(void);
 bool start_dind_proxy(const char *root);
-void start_dind_server(void);
+void start_dind_server(const char *root);
 
 #endif

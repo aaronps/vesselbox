@@ -180,7 +180,7 @@ bool start_dind_proxy(const char *root)
     return mount_docker_socket(root);
 }
 
-void start_dind_server(void)
+void start_dind_server(const char *root)
 {
     pid_t pid = fork();
     if (pid == -1) {
@@ -216,13 +216,8 @@ void start_dind_server(void)
 
         redirect_stdin_null();
 
-        execlp("dockerd", "dockerd",
-               "--data-root=/var/lib/docker",
-               "--exec-root=/run/docker",
-               "--pidfile=/run/docker.pid",
-               "--host=unix:///run/docker.sock",
-               (char *)NULL);
-        fprintf(stderr, "vesselbox-init: exec dockerd: %s\n", strerror(errno));
+        execl("/usr/local/sbin/start-docker.sh", "start-docker.sh", root, (char *)NULL);
+        fprintf(stderr, "vesselbox-init: exec start-docker.sh: %s\n", strerror(errno));
         _exit(127);
     }
 }
