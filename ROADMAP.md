@@ -53,7 +53,7 @@ Some of these might already work; they just haven't been tested yet.
   - [x] Compose support
   - [x] Buildkit support
   - [x] Verify mounts on boot
-  - [ ] dockerd configuration
+  - [x] dockerd configuration
 
 - dind Security
   - [x] Dind and docker processes invisible to Tenant
