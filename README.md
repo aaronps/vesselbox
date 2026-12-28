@@ -49,6 +49,7 @@ Runnable setups can be found in `examples/`:
 
 - [OpenCode](examples/opencode/): Debian 13 running OpenCode as a user systemd service
 - [Storage](examples/storage/): loop device disk images
+- [Caching registry mirror](examples/dind/registry-mirror/): Zot caching registry for dind instances using compose and building images.
 - Convert arbitrary container images into persistent vesselbox:
   - [code-server](examples/code-server/)
   - [gitea](examples/gitea/)
@@ -424,6 +425,8 @@ The tenant can edit `/etc/docker/daemon.json`. Only these keys are used:
 Files in `/etc/docker/certs.d` are copied to the supervisor.
 
 Changes take effect when restarting the instance.
+
+See [examples/dind/registry-mirror](examples/dind/registry-mirror/) for a runnable caching registry setup using custom dind configuration.
 
 ## Building from source
 

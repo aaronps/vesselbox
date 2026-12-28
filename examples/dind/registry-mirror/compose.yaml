@@ -1,0 +1,53 @@
+# For China mirrors: cp compose.override.cn.yaml compose.override.yaml
+
+volumes:
+  registry:
+  box1:
+  box2:
+
+services:
+  registry:
+    image: ghcr.io/project-zot/zot:v2.1.24
+
+    volumes:
+      - registry:/var/lib/registry
+      - ./registry-config.json:/etc/zot/config.json:ro
+
+    ports:
+      - 15000:5000
+
+    restart: unless-stopped
+
+    logging:
+      driver: local
+
+  box1:
+    hostname: box1
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox-dind
+
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/debian:13
+
+    ports:
+      - 15080:80
+
+    volumes:
+      - box1:/tenant
+      - ./cloud-config.yaml:/config/user-data
+
+  box2:
+    hostname: box2
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox-dind
+
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/debian:13
+
+    volumes:
+      - box2:/tenant
+      - ./cloud-config.yaml:/config/user-data

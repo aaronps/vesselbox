@@ -1,0 +1,54 @@
+{
+  "storage":{
+    "rootDirectory":"/var/lib/registry",
+    "commit": true,
+    "fastRestart": true
+  },
+  "http":{
+    "address":"0.0.0.0",
+    "port":"5000",
+    "compat": ["docker2s2"]
+  },
+  "log":{
+    "level":"debug"
+  },
+  "extensions": {
+    "search": {
+      "enable": true
+    },
+    "ui": {
+      "enable": true
+    },
+    "sync": {
+      "registries": [
+        {
+          "urls": [
+              "https://registry-1.docker.io"
+          ],
+          "content": [
+            {
+              "prefix": "**",
+              "destination": "/docker.io",
+              "stripPrefix": true
+            }
+          ],
+          "onDemand": true,
+          "tlsVerify": true,
+          "manifestCheckInterval": "24h"
+        },
+        {
+          "urls": ["https://ghcr.io"],
+          "content": [
+            {
+              "prefix": "**",
+              "destination": "/ghcr.io"
+            }
+          ],
+          "onDemand": true,
+          "tlsVerify": true,
+          "manifestCheckInterval": "24h"
+        }
+      ]
+    }
+  }
+}
