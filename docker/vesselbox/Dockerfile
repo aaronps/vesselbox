@@ -100,7 +100,7 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE
  && apk add docker-engine docker-cli iptables ip6tables
 
 # need this for docker
-RUN mkdir -p /var/lib/docker
+RUN mkdir -p /var/lib/docker /etc/docker
 
 RUN mv /usr/bin/runc /usr/bin/runc.real \
  && ln -s /usr/local/sbin/vssbox-container-shim /usr/bin/runc \

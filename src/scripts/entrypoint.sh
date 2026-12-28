@@ -285,6 +285,9 @@ prepare_volume() {
 }
 
 setup_docker() {
+    mount -t tmpfs -o nosuid,nodev,noexec,mode=755 tmpfs /run
+    mount -t tmpfs -o nosuid,nodev,noexec,mode=755,size=4m tmpfs /etc/docker
+
     # dockerd writes a couple of sysctls, e.g. disabling IPv6 on the container
     # interfaces it creates.
     mount -t proc -o remount,rw proc /proc/sys \
