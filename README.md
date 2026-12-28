@@ -396,30 +396,34 @@ services:
   mybox:
     hostname: mybox
 
+    # option 1: change the extended service to -dind, the tag is automatically 
+    # "versioned" (:0.2.0-dind) on each release
     extends:
       file: vesselbox.yaml
       service: vesselbox-dind
 
-    # alternative: extend from vesselbox and just change the tag here
-    # image: ghcr.io/aaronps/vesselbox/vesselbox:dind
-
-    environment:
-      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
-
-    ports:
-      - 12345:22
-
-    volumes:
-      - mybox:/tenant
-
-volumes:
-  mybox:
+    # option 2: change the tag here, but you either use unversioned tag or you
+    # need to keep track of versions yourself.
+    image: ghcr.io/aaronps/vesselbox/vesselbox:dind
+    
 ```
 
 Install `docker-ce-cli` inside the tenant. `/run/docker.sock` is connected to 
 the supervisor's `dockerd`. Docker data is stored in the tenant volume.
 Containers running on this Docker instance are limited to the same capabilities
 and privileges as the tenant.
+
+#### Docker-in-Docker configuration
+
+The tenant can edit `/etc/docker/daemon.json`. Only these keys are used:
+
+- `"registry-mirrors"`: list of registry mirror URLs.
+- `"insecure-registries"`: list of insecure registries.
+- `"group"`: group for `/run/docker.sock`. The default is `docker`. The group must exist in `/etc/group`.
+
+Files in `/etc/docker/certs.d` are copied to the supervisor.
+
+Changes take effect when restarting the instance.
 
 ## Building from source
 
