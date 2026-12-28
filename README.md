@@ -169,12 +169,13 @@ scripts/create-vesselbox.sh mybox ghcr.io/aaronps/vesselbox/ubuntu:24.04 --port 
 - `--port HOST:CONTAINER` forwards ports and may be repeated.
 - `--restart` creates the container with `--restart always`.
 - `--insecure` allows pulling from insecure registries.
+- `--dind` uses the dind variant, for running Docker in the instance.
 - `--systemd` forces the systemd stop signal (`SIGRTMIN+3`).
 - `--signal SIGNAL` sends a custom signal to stop the instance.
 - `--help` shows all options.
 
 You can override the supervisor image by setting the `VESSELBOX_IMAGE` environment
-variable (for example `VESSELBOX_IMAGE=ghcr.io/aaronps/vesselbox/vesselbox:latest`).
+variable (for example `VESSELBOX_IMAGE=ghcr.io/aaronps/vesselbox/vesselbox:dind`).
 
 After the instance is created, control it with standard Docker commands:
 ```sh
@@ -388,7 +389,8 @@ See [compose.yaml](compose.yaml) for the same options in comments.
 To run Docker containers inside a Vesselbox instance, use the `dind` variant. 
 `dockerd` runs in the supervisor, so the tenant only needs the Docker client.
 
-Inherit from `vesselbox-dind` instead of `vesselbox` (this is the only change):
+Use the dind supervisor by inheriting from `vesselbox-dind` or by setting the image
+to the `dind` tag directly:
 ```yaml
 services:
   mybox:
@@ -397,6 +399,9 @@ services:
     extends:
       file: vesselbox.yaml
       service: vesselbox-dind
+
+    # alternative: extend from vesselbox and just change the tag here
+    # image: ghcr.io/aaronps/vesselbox/vesselbox:dind
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04

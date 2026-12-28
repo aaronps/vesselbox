@@ -24,7 +24,8 @@ IMAGE=
 PORTS=()
 RESTART=
 INSECURE=
-VESSELBOX_IMAGE=${VESSELBOX_IMAGE:-ghcr.io/aaronps/vesselbox/vesselbox:latest}
+DIND=
+VESSELBOX_IMAGE=${VESSELBOX_IMAGE:-}
 
 # fixed options for the environment container; the name options, the signal
 # options, the ports and the restart policy are appended to these below
@@ -32,6 +33,7 @@ CREATE_ARGS=(
     --cap-add SYS_ADMIN
     --cap-add SYS_NICE
     --cap-add SYS_PTRACE
+    --cap-add NET_ADMIN
     --cgroupns=private
     --device /dev/fuse:/dev/fuse
     --read-only
@@ -61,6 +63,11 @@ while [ $# -ge 1 ]; do case $1 in
         shift
         ;;
 
+    --dind)
+        DIND=1
+        shift
+        ;;
+
     --systemd)
         CREATE_ARGS+=(-e VESSELBOX_SIGNAL=SIGRTMIN+3)
         shift
@@ -78,12 +85,13 @@ while [ $# -ge 1 ]; do case $1 in
         ;;
 
     --help)
-        echo "Usage: $(basename $0) NAME IMAGE [--systemd|--signal SIGNAL] [--port HOST:CONTAINER]... [--restart] [--insecure]"
+        echo "Usage: $(basename $0) NAME IMAGE [--systemd|--signal SIGNAL] [--port HOST:CONTAINER]... [--restart] [--insecure] [--dind]"
         echo ""
         echo "Create a vesselbox environment using docker."
         echo ""
         echo "  NAME        name for the vesselbox, shared with the volume, container and hostname"
         echo "  IMAGE       registry image reference to provision from (e.g. ghcr.io/aaronps/vesselbox/ubuntu:24.04)"
+        echo "  --dind      use the Dockerd-in-Docker supervisor image"
         echo "  --systemd   force using the systemd exit signal to stop the environment"
         echo "  --signal SIGNAL  use signal SIGNAL to stop the environment (default is autodetect systemd)"
         echo "  --port HOST:CONTAINER  forward a port, may be repeated (e.g. --port 2222:22)"
@@ -109,6 +117,14 @@ while [ $# -ge 1 ]; do case $1 in
         ;;
 
 esac done
+
+if [ -z "$VESSELBOX_IMAGE" ]; then
+    if [ -n "$DIND" ]; then
+        VESSELBOX_IMAGE=ghcr.io/aaronps/vesselbox/vesselbox:dind
+    else
+        VESSELBOX_IMAGE=ghcr.io/aaronps/vesselbox/vesselbox:latest
+    fi
+fi
 
 test -n "$NAME" || { echo "NAME is required (see --help)"; exit 1; }
 test -n "$IMAGE" || { echo "IMAGE is required (see --help)"; exit 1; }
