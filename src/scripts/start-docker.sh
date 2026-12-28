@@ -74,8 +74,14 @@ case "$gid" in
     *) chgrp "$gid" "$VOLUME_DIR/run/docker.sock" || true ;;
 esac
 
+SUPERVISOR_IP=$(hostname -i)
+
+socat UDP4-LISTEN:53,bind="$SUPERVISOR_IP",fork,reuseaddr UDP4:127.0.0.11:53 &
+socat TCP4-LISTEN:53,bind="$SUPERVISOR_IP",fork,reuseaddr TCP4:127.0.0.11:53 &
+
 exec dockerd \
     --data-root=/var/lib/docker \
     --exec-root=/run/docker \
     --pidfile=/run/docker.pid \
+    --dns "$SUPERVISOR_IP" \
     --host=unix:///run/docker.sock

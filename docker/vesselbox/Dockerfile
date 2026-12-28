@@ -97,7 +97,7 @@ RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://cdn.alpinelinux.org,${A
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
- && apk add docker-engine docker-cli iptables ip6tables
+ && apk add docker-engine docker-cli iptables ip6tables socat
 
 # need this for docker
 RUN mkdir -p /var/lib/docker /etc/docker
