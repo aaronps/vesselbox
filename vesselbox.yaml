@@ -23,6 +23,9 @@ services:
       - SYS_PTRACE
       # let the tenants renice within their confines
       - SYS_NICE
+      # net admin is needed for dockerd and unused on the normal variant, but
+      # moving it here makes for simpler variant change, just change the image tag.
+      - NET_ADMIN
 
     restart: always
 
@@ -47,6 +50,3 @@ services:
       service: vesselbox
 
     image: ghcr.io/aaronps/vesselbox/vesselbox:dind
-
-    cap_add:
-      - NET_ADMIN
