@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 
+#define _GNU_SOURCE
+
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -26,7 +30,7 @@ static void usage(void)
 {
     fprintf(stderr,
         "usage: chroot-io <new-root> <command> <target>\n"
-        "       commands: read, write, isdir\n");
+        "       commands: read, write, isdir, find-files\n");
     _exit(2);
 }
 
@@ -47,6 +51,31 @@ static void write_all(int fd, const char *buf, size_t len)
         buf += n;
         len -= n;
     }
+}
+
+static int print_file(const char *path, const struct stat *st, int type, struct FTW *ftw)
+{
+    (void)st;
+    (void)ftw;
+
+    // Links are listed as entries and never followed.
+    if (type != FTW_F && type != FTW_SL)
+        return 0;
+
+    write_all(STDOUT_FILENO, path, strlen(path));
+    write_all(STDOUT_FILENO, "\n", 1);
+    return 0;
+}
+
+static void do_find_files(const char *target)
+{
+    char cwd[PATH_MAX];
+
+    if (chdir(target) == -1 || getcwd(cwd, sizeof(cwd)) == NULL)
+        _exit(0);
+
+    nftw(cwd, print_file, 64, FTW_PHYS);
+    _exit(0);
 }
 
 static void do_read(const char *target)
@@ -127,6 +156,8 @@ int main(int argc, char **argv)
         do_write(target);
     else if (strcmp(argv[2], "isdir") == 0)
         do_isdir(target);
+    else if (strcmp(argv[2], "find-files") == 0)
+        do_find_files(target);
     else
         usage();
 
