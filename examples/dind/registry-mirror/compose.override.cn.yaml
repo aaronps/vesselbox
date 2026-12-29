@@ -7,10 +7,10 @@ services:
     environment:
       - VESSELBOX_SETUP=--registry=registry:5000/ghcr.io/aaronps/vesselbox/debian:13 --insecure
     volumes:
-      - ./cloud-config.cn.yaml:/config/user-data
+      - ./user-data.cn.yaml:/config/user-data
 
   box2:
     environment:
       - VESSELBOX_SETUP=--registry=registry:5000/ghcr.io/aaronps/vesselbox/debian:13 --insecure
     volumes:
-      - ./cloud-config.cn.yaml:/config/user-data
+      - ./user-data.cn.yaml:/config/user-data

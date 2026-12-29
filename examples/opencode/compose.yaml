@@ -11,7 +11,7 @@ services:
 
     volumes:
       - opencode:/tenant
-      - ./opencode-user-data.yaml:/config/user-data
+      - ./user-data.yaml:/config/user-data
 
     # Exposes: ssh: 10022, opencode: 14096
     ports:

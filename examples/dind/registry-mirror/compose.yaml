@@ -36,7 +36,7 @@ services:
 
     volumes:
       - box1:/tenant
-      - ./cloud-config.yaml:/config/user-data
+      - ./user-data.yaml:/config/user-data
 
   box2:
     hostname: box2
@@ -50,4 +50,4 @@ services:
 
     volumes:
       - box2:/tenant
-      - ./cloud-config.yaml:/config/user-data
+      - ./user-data.yaml:/config/user-data
