@@ -1,0 +1,7 @@
+services:
+  desktop:
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.1ms.run/aaronps/vesselbox/debian:13
+
+    volumes:
+      - ./user-data.xfce4.cn.yaml:/config/user-data

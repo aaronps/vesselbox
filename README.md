@@ -48,6 +48,7 @@ with `vesselbox-setup --registry` (see [Examples](#examples)).
 Runnable setups can be found in `examples/`:
 
 - [OpenCode](examples/opencode/): Debian 13 running OpenCode as a user systemd service
+- [Debian desktop](examples/debian-desktop/): minimal XFCE4 desktop with Firefox, VNC and noVNC
 - [Storage](examples/storage/): loop device disk images
 - [Caching registry mirror](examples/dind/registry-mirror/): Zot caching registry for dind instances using compose and building images.
 - Convert arbitrary container images into persistent vesselbox:
@@ -297,7 +298,7 @@ makes cloud-init run again on the next boot. For cloned instances,
 cloud-config examples are available in:
 
 - [Arch desktop](examples/arch-desktop/): XFCE, Wayland, VNC, NoVNC, xpra
-- [Debian desktop](examples/debian-desktop/): Cinnamon
+- [Debian desktop](examples/debian-desktop/): XFCE4, Firefox, VNC, noVNC
 - [OpenCode](examples/opencode/): Full runnable example
 
 ### Loop devices and disk images

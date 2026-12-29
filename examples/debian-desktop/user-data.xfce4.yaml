@@ -1,0 +1,110 @@
+#cloud-config
+
+ssh_pwauth: true
+
+apt:
+  preserve_sources_list: true
+
+users:
+  - name: vessel
+    # vessel
+    hashed_passwd: $6$79pteNebJvGLJp5P$CV59XDlRrF7lIJBy8j.JXNb4FL9FtxDi/zGLi7BdGJmIrqg0/H4muVh8F6PKa3wXpvA/PWB9S7J5Haw7xWCjp.
+    lock_passwd: false
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+
+write_files:
+  - path: '/etc/environment'
+    content: |
+      ELECTRON_DISABLE_SANDBOX=1
+  - path: /etc/profile.d/electron-no-sandbox.sh
+    permissions: '0644'
+    content: |
+      export ELECTRON_DISABLE_SANDBOX=1
+
+  - path: /etc/systemd/system/novnc.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=noVNC web client for the TigerVNC desktop
+      After=tigervncserver@:0.service
+      Wants=tigervncserver@:0.service
+
+      [Service]
+      ExecStart=/usr/bin/websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900
+      Restart=always
+      RestartSec=3
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: '/etc/chromium.d/vesselbox'
+    content: export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"
+  
+  - path: '/etc/systemd/system/tigervncserver@.service.d/override.conf'
+    content: |
+      [Service]
+      Restart=always
+      RestartSec=3
+
+  - path: /etc/motd
+    content: |
+      [!] Provisioning is still running or failed.
+      Check /var/log/cloud-init-output.log. If it failed, run:
+        docker compose stop <instance>
+        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
+        docker compose up -d <instance>
+
+  - path: /usr/local/sbin/vesselbox-provision.sh
+    permissions: '0500'
+    content: |
+      # /bin/bash
+      set -euo pipefail
+
+      export DEBIAN_FRONTEND=noninteractive
+      apt update
+
+      apt install -y --no-install-recommends \
+        novnc \
+        python3-websockify \
+        tigervnc-tools \
+        tigervnc-standalone-server \
+        xfce4 dbus-x11 tango-icon-theme \
+        xfce4-terminal xfce4-taskmanager l3afpad viewnior librsvg2-common \
+        firefox-esr
+
+      mkdir -p /usr/local/share/applications
+      cp /usr/share/applications/xfce4-mail-reader.desktop /usr/local/share/applications/
+      echo "Hidden=true" | sudo tee -a /usr/local/share/applications/xfce4-mail-reader.desktop
+
+      echo ":0=vessel" > /etc/tigervnc/vncserver.users
+
+      su - vessel <<EOF
+      mkdir -p .config/tigervnc
+      
+      cat > .config/tigervnc/config <<DATA
+      geometry=1920x1080
+      localhost=no
+      securitytypes=TLSPlain,Plain
+      pamservice=tigervnc
+      alwaysshared
+      session=xfce
+      DATA
+
+      EOF
+
+      cat > /usr/share/novnc/index.html << 'EOF'
+      <!DOCTYPE html><html><head>
+        <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true">
+      </head></html>
+      EOF
+
+      systemctl daemon-reload
+      systemctl enable --now tigervncserver@:0.service novnc.service
+
+      cat << 'EOF' > /etc/motd
+      Welcome to Vesselbox! Provisioning completed successfully.
+      EOF
+
+runcmd:
+  - /usr/local/sbin/vesselbox-provision.sh

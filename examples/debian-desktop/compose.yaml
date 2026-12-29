@@ -1,0 +1,22 @@
+services:
+  desktop:
+    hostname: desktop
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+    
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/debian:13
+
+    volumes:
+      - desktop:/tenant
+      - ./user-data.xfce4.yaml:/config/user-data
+
+    # Expose ports
+    ports:
+      - 25900:5900
+      - 26080:6080
+
+volumes:
+  desktop:
