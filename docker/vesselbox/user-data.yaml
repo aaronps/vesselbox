@@ -35,3 +35,6 @@ runcmd:
         break
       fi
     done
+
+power_state:
+  mode: halt

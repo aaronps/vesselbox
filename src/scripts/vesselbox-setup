@@ -110,6 +110,16 @@ prompt_password() {
     done
 }
 
+# starts the tenant if cloud-init will power it down after first boot, so the
+# container exits when cloud-init completes
+run_tenant_if_power_state() {
+    if chroot-io "$VOLUME_DIR" read "$SEED_DIR/user-data" \
+        | sed -n '/^power_state:/,/^[^[:space:]#]/p' \
+        | grep -E "^[[:space:]]+mode:[[:space:]]*[\"']?(halt|poweroff|reboot)[\"']?[[:space:]]*(#.*)?$" >/dev/null; then
+        exec /usr/local/sbin/entrypoint.sh
+    fi
+}
+
 setup_cloud_init() {
     chroot-io "$VOLUME_DIR" isdir "$SEED_DIR" || return 0
 
@@ -117,6 +127,7 @@ setup_cloud_init() {
         [ -r "$CONFIG_DIR/user-data" ] \
             || die "$CONFIG_DIR/user-data is not readable; make it readable and run again"
         chroot-io "$VOLUME_DIR" write "$SEED_DIR/user-data" < "$CONFIG_DIR/user-data" || return 1
+        run_tenant_if_power_state
         return 0
     fi
 
@@ -212,6 +223,8 @@ setup_cloud_init() {
         || return 1
 
     unset VESSELBOX_PASSWORD VESSELBOX_PASSWORD_HASH VESSELBOX_ROOT_PASSWORD VESSELBOX_ROOT_PASSWORD_HASH
+
+    run_tenant_if_power_state
 }
 
 detect_platform() {
