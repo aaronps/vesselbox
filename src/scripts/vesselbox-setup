@@ -116,7 +116,15 @@ run_tenant_if_power_state() {
     if chroot-io "$VOLUME_DIR" read "$SEED_DIR/user-data" \
         | sed -n '/^power_state:/,/^[^[:space:]#]/p' \
         | grep -E "^[[:space:]]+mode:[[:space:]]*[\"']?(halt|poweroff|reboot)[\"']?[[:space:]]*(#.*)?$" >/dev/null; then
-        exec /usr/local/sbin/entrypoint.sh
+        if ! /usr/local/sbin/entrypoint.sh < /dev/null; then
+            echo "ERROR: provisioning failed." >&2
+            exit 1
+        fi
+
+        if [ -z "$(chroot-io "$VOLUME_DIR" read "/var/lib/cloud/instance/boot-finished" 2> /dev/null )" ]; then
+            echo "ERROR: cloud-init did not finish successfully" >&2
+            exit 1
+        fi
     fi
 }
 
