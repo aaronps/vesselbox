@@ -1,4 +1,6 @@
 #cloud-config
+# Copyright 2026 Aaron Perez Sanchez
+# SPDX-License-Identifier: Apache-2.0
 
 ssh_pwauth: true
 
@@ -32,28 +34,53 @@ users:
     sudo: ALL=(ALL) NOPASSWD:ALL
 
 write_files:
-  - path: '/etc/environment'
+  - path: /etc/motd
     content: |
-      ELECTRON_DISABLE_SANDBOX=1
-      GTK_IM_MODULE=fcitx
-      QT_IM_MODULE=fcitx
-      XMODIFIERS=@im=fcitx
+      [!] 环境配置仍在进行中或已失败。
+      请检查 /var/log/cloud-init-output.log。如果配置失败，请运行以下命令重置：
+        docker compose stop <instance>
+        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
+        docker compose up -d <instance>
 
-  - path: /etc/profile.d/fcitx5.sh
-    permissions: '0644'
+  - path: /usr/local/sbin/vesselbox-install-xfce.sh
+    permissions: '0500'
     content: |
-      export GTK_IM_MODULE=fcitx
-      export QT_IM_MODULE=fcitx
-      export XMODIFIERS=@im=fcitx
+      #/bin/bash
+      set -euo pipefail
 
-  - path: /etc/profile.d/electron-no-sandbox.sh
-    permissions: '0644'
-    content: |
-      export ELECTRON_DISABLE_SANDBOX=1
+      apt install -y --no-install-recommends \
+        xfce4 dbus-x11 tango-icon-theme \
+        xfce4-terminal xfce4-taskmanager l3afpad viewnior librsvg2-common \
+        firefox-esr
 
-  - path: /etc/systemd/system/novnc.service
-    permissions: '0644'
+      mkdir -p /usr/local/share/applications
+      cp /usr/share/applications/xfce4-mail-reader.desktop /usr/local/share/applications/
+      echo "Hidden=true" | sudo tee -a /usr/local/share/applications/xfce4-mail-reader.desktop
+
+  - path: /usr/local/sbin/vesselbox-install-tigervnc.sh
+    permissions: '0500'
     content: |
+      #/bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        tigervnc-standalone-server tigervnc-tools \
+        novnc python3-websockify
+
+      mkdir -p /etc/systemd/system/tigervncserver@.service.d
+      cat > /etc/systemd/system/tigervncserver@.service.d/override.conf << 'EOF'
+      [Service]
+      Restart=always
+      RestartSec=3
+      EOF
+
+      cat > /usr/share/novnc/index.html << 'EOF'
+      <!DOCTYPE html><html><head>
+        <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true">
+      </head></html>
+      EOF
+
+      cat > /etc/systemd/system/novnc.service << 'EOF'
       [Unit]
       Description=noVNC web client for the TigerVNC desktop
       After=tigervncserver@:0.service
@@ -66,52 +93,7 @@ write_files:
 
       [Install]
       WantedBy=multi-user.target
-
-  - path: '/etc/chromium.d/vesselbox'
-    content: export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"
-  
-  - path: '/etc/systemd/system/tigervncserver@.service.d/override.conf'
-    content: |
-      [Service]
-      Restart=always
-      RestartSec=3
-
-  - path: /etc/xdg/autostart/fcitx5.desktop
-    content: |
-      [Desktop Entry]
-      Type=Application
-      Name=Fcitx 5
-      Exec=fcitx5 -d
-
-  - path: /etc/motd
-    content: |
-      [!] 环境配置仍在进行中或已失败。
-      请检查 /var/log/cloud-init-output.log。如果配置失败，请运行以下命令重置：
-        docker compose stop <instance>
-        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
-        docker compose up -d <instance>
-
-  - path: /usr/local/sbin/vesselbox-provision.sh
-    permissions: '0500'
-    content: |
-      # /bin/bash
-      set -euo pipefail
-
-      export DEBIAN_FRONTEND=noninteractive
-      apt update
-
-      apt install -y --no-install-recommends \
-        novnc \
-        python3-websockify \
-        tigervnc-tools \
-        tigervnc-standalone-server \
-        xfce4 dbus-x11 tango-icon-theme \
-        xfce4-terminal xfce4-taskmanager l3afpad viewnior librsvg2-common \
-        firefox-esr fonts-noto-cjk fcitx5 fcitx5-chinese-addons fcitx5-frontend-gtk3
-
-      mkdir -p /usr/local/share/applications
-      cp /usr/share/applications/xfce4-mail-reader.desktop /usr/local/share/applications/
-      echo "Hidden=true" | sudo tee -a /usr/local/share/applications/xfce4-mail-reader.desktop
+      EOF
 
       echo ":0=vessel" > /etc/tigervnc/vncserver.users
 
@@ -126,6 +108,52 @@ write_files:
       alwaysshared
       session=xfce
       DATA
+
+      EOF
+
+      systemctl daemon-reload
+      systemctl enable tigervncserver@:0.service novnc.service
+
+  - path: '/usr/local/sbin/vesselbox-electron-compat.sh'
+    permissions: '0500'
+    content: |
+      #/bin/sh
+      set -e
+      mkdir -p /etc/profile.d /etc/chromium.d
+      echo ELECTRON_DISABLE_SANDBOX=1 >> /etc/environment
+      echo export ELECTRON_DISABLE_SANDBOX=1 > /etc/profile.d/electron-no-sandbox.sh
+      echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"' > /etc/chromium.d/vesselbox
+
+  - path: /usr/local/sbin/vesselbox-cn-support.sh
+    permissions: '0500'
+    content: |
+      # /bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        fonts-noto-cjk fcitx5 fcitx5-chinese-addons fcitx5-frontend-gtk3
+
+      cat >> /etc/environment << 'EOF'
+      GTK_IM_MODULE=fcitx
+      QT_IM_MODULE=fcitx
+      XMODIFIERS=@im=fcitx
+      EOF
+
+      cat >> /etc/profile.d/fcitx5.sh << 'EOF'
+      export GTK_IM_MODULE=fcitx
+      export QT_IM_MODULE=fcitx
+      export XMODIFIERS=@im=fcitx
+      EOF
+
+      mkdir -p /etc/xdg/autostart
+      cat > /etc/xdg/autostart/fcitx5.desktop << 'EOF'
+      [Desktop Entry]
+      Type=Application
+      Name=Fcitx 5
+      Exec=fcitx5 -d
+      EOF
+
+      su - vessel <<EOF
 
       mkdir -p /home/vessel/.config/fcitx5
       cat > /home/vessel/.config/fcitx5/profile <<DATA
@@ -148,21 +176,14 @@ write_files:
 
       EOF
 
-      cat > /usr/share/novnc/index.html << 'EOF'
-      <!DOCTYPE html><html><head>
-        <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true">
-      </head></html>
-      EOF
-
-      systemctl daemon-reload
-      systemctl enable --now tigervncserver@:0.service novnc.service
-
-      cat << 'EOF' > /etc/motd
-      欢迎使用 Vesselbox！环境配置已成功完成。
-      EOF
-
 runcmd:
-  - /usr/local/sbin/vesselbox-provision.sh
+  - set -e
+  - export DEBIAN_FRONTEND=noninteractive; apt update
+  - vesselbox-install-tigervnc.sh
+  - vesselbox-install-xfce.sh
+  - vesselbox-electron-compat.sh
+  - vesselbox-cn-support.sh
+  - echo '欢迎使用 Vesselbox！' > /etc/motd
 
 power_state:
   mode: halt

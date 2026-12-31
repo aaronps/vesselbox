@@ -1,4 +1,6 @@
 #cloud-config
+# Copyright 2026 Aaron Perez Sanchez
+# SPDX-License-Identifier: Apache-2.0
 
 ssh_pwauth: true
 
@@ -14,17 +16,53 @@ users:
     sudo: ALL=(ALL) NOPASSWD:ALL
 
 write_files:
-  - path: '/etc/environment'
+  - path: /etc/motd
     content: |
-      ELECTRON_DISABLE_SANDBOX=1
-  - path: /etc/profile.d/electron-no-sandbox.sh
-    permissions: '0644'
-    content: |
-      export ELECTRON_DISABLE_SANDBOX=1
+      [!] Provisioning is still running or failed.
+      Check /var/log/cloud-init-output.log. If it failed, run:
+        docker compose stop <instance>
+        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
+        docker compose up -d <instance>
 
-  - path: /etc/systemd/system/novnc.service
-    permissions: '0644'
+  - path: /usr/local/sbin/vesselbox-install-xfce.sh
+    permissions: '0500'
     content: |
+      #/bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        xfce4 dbus-x11 tango-icon-theme \
+        xfce4-terminal xfce4-taskmanager l3afpad viewnior librsvg2-common \
+        firefox-esr
+
+      mkdir -p /usr/local/share/applications
+      cp /usr/share/applications/xfce4-mail-reader.desktop /usr/local/share/applications/
+      echo "Hidden=true" | sudo tee -a /usr/local/share/applications/xfce4-mail-reader.desktop
+
+  - path: /usr/local/sbin/vesselbox-install-tigervnc.sh
+    permissions: '0500'
+    content: |
+      #/bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        tigervnc-standalone-server tigervnc-tools \
+        novnc python3-websockify
+
+      mkdir -p /etc/systemd/system/tigervncserver@.service.d
+      cat > /etc/systemd/system/tigervncserver@.service.d/override.conf << 'EOF'
+      [Service]
+      Restart=always
+      RestartSec=3
+      EOF
+
+      cat > /usr/share/novnc/index.html << 'EOF'
+      <!DOCTYPE html><html><head>
+        <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true">
+      </head></html>
+      EOF
+
+      cat > /etc/systemd/system/novnc.service << 'EOF'
       [Unit]
       Description=noVNC web client for the TigerVNC desktop
       After=tigervncserver@:0.service
@@ -37,45 +75,7 @@ write_files:
 
       [Install]
       WantedBy=multi-user.target
-
-  - path: '/etc/chromium.d/vesselbox'
-    content: export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"
-  
-  - path: '/etc/systemd/system/tigervncserver@.service.d/override.conf'
-    content: |
-      [Service]
-      Restart=always
-      RestartSec=3
-
-  - path: /etc/motd
-    content: |
-      [!] Provisioning is still running or failed.
-      Check /var/log/cloud-init-output.log. If it failed, run:
-        docker compose stop <instance>
-        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
-        docker compose up -d <instance>
-
-  - path: /usr/local/sbin/vesselbox-provision.sh
-    permissions: '0500'
-    content: |
-      # /bin/bash
-      set -euo pipefail
-
-      export DEBIAN_FRONTEND=noninteractive
-      apt update
-
-      apt install -y --no-install-recommends \
-        novnc \
-        python3-websockify \
-        tigervnc-tools \
-        tigervnc-standalone-server \
-        xfce4 dbus-x11 tango-icon-theme \
-        xfce4-terminal xfce4-taskmanager l3afpad viewnior librsvg2-common \
-        firefox-esr
-
-      mkdir -p /usr/local/share/applications
-      cp /usr/share/applications/xfce4-mail-reader.desktop /usr/local/share/applications/
-      echo "Hidden=true" | sudo tee -a /usr/local/share/applications/xfce4-mail-reader.desktop
+      EOF
 
       echo ":0=vessel" > /etc/tigervnc/vncserver.users
 
@@ -93,21 +93,26 @@ write_files:
 
       EOF
 
-      cat > /usr/share/novnc/index.html << 'EOF'
-      <!DOCTYPE html><html><head>
-        <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true">
-      </head></html>
-      EOF
-
       systemctl daemon-reload
-      systemctl enable --now tigervncserver@:0.service novnc.service
+      systemctl enable tigervncserver@:0.service novnc.service
 
-      cat << 'EOF' > /etc/motd
-      Welcome to Vesselbox! Provisioning completed successfully.
-      EOF
+  - path: '/usr/local/sbin/vesselbox-electron-compat.sh'
+    permissions: '0500'
+    content: |
+      #/bin/sh
+      set -e
+      mkdir -p /etc/profile.d /etc/chromium.d
+      echo ELECTRON_DISABLE_SANDBOX=1 >> /etc/environment
+      echo export ELECTRON_DISABLE_SANDBOX=1 > /etc/profile.d/electron-no-sandbox.sh
+      echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"' > /etc/chromium.d/vesselbox
 
 runcmd:
-  - /usr/local/sbin/vesselbox-provision.sh
+  - set -e
+  - export DEBIAN_FRONTEND=noninteractive; apt update
+  - vesselbox-install-tigervnc.sh
+  - vesselbox-install-xfce.sh
+  - vesselbox-electron-compat.sh
+  - echo 'Welcome to Vesselbox!' > /etc/motd
 
 power_state:
   mode: halt

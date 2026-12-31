@@ -1,4 +1,6 @@
 #cloud-config
+# Copyright 2026 Aaron Perez Sanchez
+# SPDX-License-Identifier: Apache-2.0
 
 ssh_pwauth: true
 

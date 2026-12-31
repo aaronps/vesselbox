@@ -5,41 +5,46 @@ apt:
   preserve_sources_list: true
 
 users:
-  - name: opencode
+  - name: vessel
     shell: /bin/bash
-    # opencode
-    hashed_passwd: "$6$ld0/vnM7fxDXgJYU$TlWzI6Q9f7UjoD0D4L0YkOfh1kTvMHJf/.Ry3NIUOmt4GTg6ymkkeHjKRoR35ngP88frjddQaiakHeBw7xiYz1"
+    # vessel
+    hashed_passwd: $6$79pteNebJvGLJp5P$CV59XDlRrF7lIJBy8j.JXNb4FL9FtxDi/zGLi7BdGJmIrqg0/H4muVh8F6PKa3wXpvA/PWB9S7J5Haw7xWCjp.
     lock_passwd: false
     sudo: ['ALL=(ALL) NOPASSWD:ALL']
 
 write_files:
-  - path: /home/opencode/.config/systemd/user/opencode.service
-    owner: opencode:opencode
-    permissions: '0644'
-    defer: true
+  - path: /usr/local/bin/vesselbox-install-opencode.sh
+    permissions: '0555'
     content: |
+      #!/bin/sh
+      set -e
+      curl -fsSL https://opencode.ai/v2/install | bash 
+
+      if [ "${1:-}" = "--with-service" ]; then
+        mkdir -p ~/.config/systemd/user
+        cat > ~/.config/systemd/user/opencode.service << 'EOF'
       [Unit]
       Description=OpenCode Server
       After=network.target
 
       [Service]
       Type=simple
-      WorkingDirectory=%h
-      Environment="PATH=%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin"
-      ExecStart=%h/.opencode/bin/opencode serve --service --hostname 0.0.0.0
+      ExecStart=/bin/sh -lc 'exec .opencode/bin/opencode serve --service --hostname 0.0.0.0'
       Restart=always
       RestartSec=3
 
       [Install]
       WantedBy=default.target
+      EOF
+
+        systemctl --user daemon-reload
+        systemctl --user enable --now opencode.service
+      fi
 
 runcmd:
-  - |
-    chown -R opencode:opencode /home/opencode/.config
-    su -l opencode -c 'curl -fsSL https://opencode.ai/v2/install | bash'
-    loginctl enable-linger opencode
-  - su -l opencode -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user daemon-reload'
-  - su -l opencode -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user enable --now opencode.service'
+  - set -e
+  - su - vessel -c "vesselbox-install-opencode.sh --with-service"
+  - loginctl enable-linger vessel
 
 power_state:
   mode: halt

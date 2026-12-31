@@ -1,12 +1,12 @@
 # Running OpenCode on Vesselbox
 
-This example uses Debian 13 by default to set up an instance with OpenCode preinstalled as a user systemd service under the opencode user. Debian 13 works across both x86_64 and arm64, avoids snap-related issues in containerized environments, and makes it easy for the agent to install standard dev tools, though other Vesselbox distros (like Debian 12, Rocky, or AlmaLinux) should work the exact same way.
+This example uses Debian 13 by default to set up an instance with OpenCode preinstalled as a user systemd service under the vessel user. Debian 13 works across both x86_64 and arm64, avoids snap-related issues in containerized environments, and makes it easy for the agent to install standard dev tools, though other Vesselbox distros (like Debian 12, Rocky, or AlmaLinux) should work the exact same way.
 
 If you'd rather set it up manually in an existing instance, you can run `curl -fsSL https://opencode.ai/v2/install | bash` inside the instance. This example automates that step during cloud-init.
 
 ## What's configured
 
-- OS & User: Debian 13 (configurable in `compose.yml`) with SSH, and an opencode user (password: opencode) with passwordless sudo.
+- OS & User: Debian 13 (configurable in `compose.yaml`) with SSH, and a vessel user (password: vessel) with passwordless sudo.
 - OpenCode: Installed in `~/.opencode/bin` and running `opencode serve --service` via systemd.
 - Ports: 10022 (SSH) and 14096 (OpenCode, forwarded to 49374).
 
@@ -23,9 +23,9 @@ Initialization installs and enables OpenCode.
 
 ## 2. Connect and Pair
 
-You can access the instance either via SSH (`ssh -p 10022 opencode@localhost`, password `opencode`) or directly through Docker:
+You can access the instance either via SSH (`ssh -p 10022 vessel@localhost`, password `vessel`) or directly through Docker:
 ```sh
-docker compose exec opencode vesselbox-tenant su - opencode
+docker compose exec opencode vesselbox-tenant su - vessel
 ```
 
 > [!TIP]
@@ -33,7 +33,7 @@ docker compose exec opencode vesselbox-tenant su - opencode
 
 ### Pair your local client
 
-OpenCode generates a random service password on startup. Get it from inside the instance as the opencode user or
+OpenCode generates a random service password on startup. Get it from inside the instance as the vessel user or
 generate a pair link:
 ```sh
 # get the password
@@ -49,7 +49,7 @@ Open it using the browser or pair with the OpenCode desktop.
 
 OpenCode runs in service mode as a systemd service :) you can configure it using `opencode service set` commands, but you have to restart it using systemctl commands.
 
-Run these as the opencode user inside the instance:
+Run these as the vessel user inside the instance:
 ```sh
 # Control the service
 systemctl --user {start|stop|restart|enable|disable} opencode
@@ -68,7 +68,7 @@ Once paired, you can ask OpenCode to bootstrap the environment for you. For exam
 This server has passwordless sudo, you should install some basic tools for development, like git.
 ```
 
-On Debian, it will use `sudo apt-get install` to set up packages like git, build-essential, and pkg-config (OpenCode will findout automatically what the correct command is if you switch distros). Everything installed persists in the opencode Docker volume across container restarts.
+On Debian, it will use `sudo apt-get install` to set up packages like git, build-essential, and pkg-config (OpenCode will findout automatically what the correct command is if you switch distros). Everything installed persists in the `opencode` Docker volume across container restarts.
 
 ## Cleanup & Reset
 
