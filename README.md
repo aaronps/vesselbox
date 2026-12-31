@@ -270,35 +270,46 @@ They are ignored when `/config/user-data` is provided (see below).
 ### Cloud-init configuration
 
 The prebuilt OS images run `cloud-init` on first boot. You can provide your own
-cloud-config instead of using the default generated user-data:
+cloud-config instead of using the default user-data:
 
-1. Write a cloud-config file (for example, `my-cloud-init.yaml`).
+1. Write a cloud-config file (for example, `user-data.yaml`).
 2. Mount it at `/config/user-data` when initializing the instance:
    ```yaml
    volumes:
      - mybox:/tenant
-     - ./my-cloud-init.yaml:/config/user-data:ro
+     - ./user-data.yaml:/config/user-data:ro
    ```
 3. Run `vesselbox-setup init` or `reinit`:
    ```sh
    docker compose run --rm --entrypoint vesselbox-setup mybox init
 
-   # if not mounted on step 2, pass it directly it on the setup command
-   docker compose run --rm --entrypoint vesselbox-setup -v ./my-cloud-init.yaml:/config/user-data:ro mybox init
+   # Or mount it directly during setup if you skipped step 2:
+   docker compose run --rm --entrypoint vesselbox-setup -v ./user-data.yaml:/config/user-data:ro mybox init
    ```
 
-When `/config/user-data` is present it is used verbatim. If it is absent, the
+When `/config/user-data` is present, it is used verbatim; otherwise, the
 default template creates the login user and configures passwords, SSH keys,
 root login and sudo from the environment variables described above.
+
+> [!NOTE]
+> In your custom `user-data`, add a `power_state` block (any `mode` works) so
+> vesselbox provisions the instance during setup; the default template does this.
+> ```yaml
+> power_state:
+>   mode: halt
+> ```
 
 The hostname is used as the cloud-init instance ID. Changing the `hostname`
 makes cloud-init run again on the next boot. For cloned instances,
 `--reseed` replaces the cloud-init user-data; see [Preparing instances](#preparing-instances).
 
-cloud-config examples are available in:
+To support cloud-init in custom OS images, configure the NoCloud datasource and
+pre-create the seed directory `/var/lib/cloud/seed/nocloud`.
+
+Cloud-config examples are available in:
 
 - [Arch desktop](examples/arch-desktop/): XFCE, Wayland, VNC, NoVNC, xpra
-- [Debian desktop](examples/debian-desktop/): XFCE4, Firefox, VNC, noVNC
+- [Debian desktop](examples/debian-desktop/): XFCE4, Firefox, VNC, NoVNC
 - [OpenCode](examples/opencode/): Full runnable example
 
 ### Loop devices and disk images
