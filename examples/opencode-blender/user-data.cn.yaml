@@ -85,7 +85,7 @@ write_files:
 
       [Service]
       Type=simple
-      ExecStart=/bin/sh -lc 'exec .opencode/bin/opencode serve --service --hostname 0.0.0.0'
+      ExecStart=/bin/bash -lc 'exec .opencode/bin/opencode serve --service --hostname 0.0.0.0'
       Restart=always
       RestartSec=3
 
