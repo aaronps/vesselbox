@@ -63,7 +63,7 @@ write_files:
   - path: /usr/local/sbin/vesselbox-install-xfce.sh
     permissions: '0500'
     content: |
-      #/bin/bash
+      #!/bin/bash
       set -euo pipefail
 
       apt install -y --no-install-recommends \
@@ -78,7 +78,7 @@ write_files:
   - path: /usr/local/sbin/vesselbox-install-tigervnc.sh
     permissions: '0500'
     content: |
-      #/bin/bash
+      #!/bin/bash
       set -euo pipefail
 
       apt install -y --no-install-recommends \
@@ -135,7 +135,7 @@ write_files:
   - path: '/usr/local/sbin/vesselbox-electron-compat.sh'
     permissions: '0500'
     content: |
-      #/bin/sh
+      #!/bin/sh
       set -e
       mkdir -p /etc/profile.d /etc/chromium.d
       echo ELECTRON_DISABLE_SANDBOX=1 >> /etc/environment
