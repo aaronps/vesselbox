@@ -1,4 +1,7 @@
 #cloud-config
+# Copyright 2026 Aaron Perez Sanchez
+# SPDX-License-Identifier: Apache-2.0
+
 ssh_pwauth: true
 
 apt:
@@ -29,7 +32,7 @@ write_files:
 
       [Service]
       Type=simple
-      ExecStart=/bin/sh -lc 'exec .opencode/bin/opencode serve --service --hostname 0.0.0.0'
+      ExecStart=/bin/bash -lc 'exec .opencode/bin/opencode serve --service --hostname 0.0.0.0'
       Restart=always
       RestartSec=3
 
