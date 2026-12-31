@@ -139,3 +139,6 @@ runcmd:
 
     systemctl daemon-reload
     systemctl enable --now wayland-desktop.service wayvnc.service
+
+power_state:
+  mode: halt

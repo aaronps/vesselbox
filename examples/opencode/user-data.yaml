@@ -40,3 +40,6 @@ runcmd:
     loginctl enable-linger opencode
   - su -l opencode -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user daemon-reload'
   - su -l opencode -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user enable --now opencode.service'
+
+power_state:
+  mode: halt

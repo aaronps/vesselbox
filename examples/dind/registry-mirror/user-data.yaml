@@ -65,7 +65,4 @@ runcmd:
     adduser vessel docker
 
 power_state:
-  mode: reboot
-  message: Rebooting to apply Docker daemon and group changes
-  timeout: 30
-  condition: true
+  mode: halt

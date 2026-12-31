@@ -105,3 +105,6 @@ runcmd:
 
     systemctl daemon-reload
     systemctl enable --now vncserver@:0.service novnc.service
+
+power_state:
+  mode: halt

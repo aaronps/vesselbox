@@ -22,10 +22,10 @@ docker compose up -d registry
 docker compose run --rm --entrypoint vesselbox-setup box1 init
 docker compose run --rm --entrypoint vesselbox-setup box2 init
 
-docker compose up -d && docker compose logs -f box1 box2
+docker compose up -d
 ```
 
-The boxes reboot once after `docker-ce-cli` is installed and configured. Wait until the Debian console message appears.
+Initialization installs and configures `docker-ce-cli`.
 
 ## 3. Try the cache
 

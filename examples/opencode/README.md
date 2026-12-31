@@ -16,10 +16,10 @@ From `examples/opencode`, initialize the volume and start the container:
 
 ```sh
 docker compose run --rm --entrypoint vesselbox-setup opencode init
-docker compose up -d && docker compose logs -f
+docker compose up -d
 ```
 
-Wait for cloud-init to finish generating the SSH host keys. OpenCode is installed and enabled right before that step.
+Initialization installs and enables OpenCode.
 
 ## 2. Connect and Pair
 

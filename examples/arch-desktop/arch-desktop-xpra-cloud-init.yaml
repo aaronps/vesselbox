@@ -86,3 +86,6 @@ runcmd:
 
     systemctl daemon-reload
     systemctl enable --now xpra.service
+
+power_state:
+  mode: halt

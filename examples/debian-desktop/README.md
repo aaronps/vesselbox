@@ -16,10 +16,10 @@ cp compose.override.cn.yaml compose.override.yaml
 
 ```sh
 docker compose run --rm --entrypoint vesselbox-setup desktop init
-docker compose up -d && docker compose logs -f
+docker compose up -d
 ```
 
-First boot installs the desktop packages. Wait for the final cloud-init messages where it generates host keys.
+Initialization installs the desktop packages.
 
 ## 3. Connect
 
