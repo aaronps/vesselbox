@@ -1,0 +1,23 @@
+services:
+  blenderbox:
+    hostname: blenderbox
+
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox
+
+    environment:
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/debian:13
+
+    volumes:
+      - blenderbox:/tenant
+      - ./user-data.yaml:/config/user-data
+
+    # Exposes: VNC 25900, noVNC 26080, OpenCode 24096
+    ports:
+      - 25900:5900
+      - 26080:6080
+      - 24096:49374
+
+volumes:
+  blenderbox:

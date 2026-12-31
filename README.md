@@ -48,6 +48,7 @@ with `vesselbox-setup --registry` (see [Examples](#examples)).
 Runnable setups can be found in `examples/`:
 
 - [OpenCode](examples/opencode/): Debian 13 running OpenCode as a user systemd service
+- [OpenCode + Blender desktop](examples/opencode-blender/): XFCE4 desktop with OpenCode, VNC and noVNC for driving Blender through MCP
 - [Debian desktop](examples/debian-desktop/): minimal XFCE4 desktop with Firefox, VNC and noVNC
 - [Storage](examples/storage/): loop device disk images
 - [Caching registry mirror](examples/dind/registry-mirror/): Zot caching registry for dind instances using compose and building images.

@@ -1,0 +1,249 @@
+#cloud-config
+# Copyright 2026 Aaron Perez Sanchez
+# SPDX-License-Identifier: Apache-2.0
+
+ssh_pwauth: true
+
+locale: zh_CN.UTF-8
+timezone: Asia/Shanghai
+
+apt:
+  preserve_sources_list: false
+  primary:
+    - arches: [default]
+      uri: http://mirrors.tuna.tsinghua.edu.cn/debian
+  security:
+    - arches: [default]
+      uri: http://mirrors.tuna.tsinghua.edu.cn/debian-security
+
+bootcmd:
+  - |
+    if ! locale -a | grep -qi 'zh_CN.utf8'; then
+      sed -i 's/^# *zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen
+      grep -qxF 'zh_CN.UTF-8 UTF-8' /etc/locale.gen || echo 'zh_CN.UTF-8 UTF-8' >> /etc/locale.gen
+      locale-gen
+      update-locale LANG=zh_CN.UTF-8
+    fi
+
+users:
+  - name: vessel
+    # vessel
+    hashed_passwd: $6$79pteNebJvGLJp5P$CV59XDlRrF7lIJBy8j.JXNb4FL9FtxDi/zGLi7BdGJmIrqg0/H4muVh8F6PKa3wXpvA/PWB9S7J5Haw7xWCjp.
+    lock_passwd: false
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+
+write_files:
+  - path: /etc/motd
+    content: |
+      [!] 环境配置仍在进行中或已失败。
+      请检查 /var/log/cloud-init-output.log。如果配置失败，请运行以下命令重置：
+        docker compose stop <instance>
+        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
+        docker compose up -d <instance>
+
+  - path: /etc/pip.conf
+    content: |
+      /etc/pip.conf:
+      [global]
+      index-url = https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
+
+  - path: /etc/uv/uv.toml
+    content: |
+      python-install-mirror = "https://registry.npmmirror.com/-/binary/python-build-standalone"
+      [[index]]
+      url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
+      default = true
+
+  - path: /usr/local/bin/vesselbox-install-uv.sh
+    permissions: '0555'
+    content: |
+      #!/bin/sh
+      set -e
+      TMP_CURL_DIR=$(mktemp -d)
+      trap 'rm -rf "$TMP_CURL_DIR"' EXIT
+      echo 'user-agent = "uv install"' > "$TMP_CURL_DIR/.curlrc"
+      
+      export CURL_HOME="$TMP_CURL_DIR"
+      export UV_DOWNLOAD_URL="https://mirrors.ustc.edu.cn/github-release/astral-sh/uv/LatestRelease"
+      export UV_NO_MODIFY_PATH=1
+      curl -LsSf https://astral.sh/uv/install.sh | sh -s -- -v
+
+  - path: /usr/local/bin/vesselbox-install-opencode.sh
+    permissions: '0555'
+    content: |
+      #!/bin/sh
+      set -e
+      curl -fsSL https://opencode.ai/v2/install | bash 
+
+      if [ "${1:-}" = "--with-service" ]; then
+        mkdir -p ~/.config/systemd/user
+        cat > ~/.config/systemd/user/opencode.service << 'EOF'
+      [Unit]
+      Description=OpenCode Server
+      After=network.target
+
+      [Service]
+      Type=simple
+      ExecStart=/bin/sh -lc 'exec .opencode/bin/opencode serve --service --hostname 0.0.0.0'
+      Restart=always
+      RestartSec=3
+
+      [Install]
+      WantedBy=default.target
+      EOF
+
+        systemctl --user daemon-reload
+        systemctl --user enable --now opencode.service
+      fi
+
+  - path: /usr/local/sbin/vesselbox-install-xfce.sh
+    permissions: '0500'
+    content: |
+      #/bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        xfce4 dbus-x11 tango-icon-theme \
+        xfce4-terminal xfce4-taskmanager l3afpad viewnior librsvg2-common \
+        firefox-esr
+
+      mkdir -p /usr/local/share/applications
+      cp /usr/share/applications/xfce4-mail-reader.desktop /usr/local/share/applications/
+      echo "Hidden=true" | sudo tee -a /usr/local/share/applications/xfce4-mail-reader.desktop
+
+  - path: /usr/local/sbin/vesselbox-install-tigervnc.sh
+    permissions: '0500'
+    content: |
+      #/bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        tigervnc-standalone-server tigervnc-tools \
+        novnc python3-websockify
+
+      mkdir -p /etc/systemd/system/tigervncserver@.service.d
+      cat > /etc/systemd/system/tigervncserver@.service.d/override.conf << 'EOF'
+      [Service]
+      Restart=always
+      RestartSec=3
+      EOF
+
+      cat > /usr/share/novnc/index.html << 'EOF'
+      <!DOCTYPE html><html><head>
+        <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true">
+      </head></html>
+      EOF
+
+      cat > /etc/systemd/system/novnc.service << 'EOF'
+      [Unit]
+      Description=noVNC web client for the TigerVNC desktop
+      After=tigervncserver@:0.service
+      Wants=tigervncserver@:0.service
+
+      [Service]
+      ExecStart=/usr/bin/websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900
+      Restart=always
+      RestartSec=3
+
+      [Install]
+      WantedBy=multi-user.target
+      EOF
+
+      echo ":0=vessel" > /etc/tigervnc/vncserver.users
+
+      su - vessel <<EOF
+      mkdir -p .config/tigervnc
+      
+      cat > .config/tigervnc/config <<DATA
+      geometry=1920x1080
+      localhost=no
+      securitytypes=TLSPlain,Plain
+      pamservice=tigervnc
+      alwaysshared
+      session=xfce
+      DATA
+
+      EOF
+
+      systemctl daemon-reload
+      systemctl enable tigervncserver@:0.service novnc.service
+
+  - path: '/usr/local/sbin/vesselbox-electron-compat.sh'
+    permissions: '0500'
+    content: |
+      #/bin/sh
+      set -e
+      mkdir -p /etc/profile.d /etc/chromium.d
+      echo ELECTRON_DISABLE_SANDBOX=1 >> /etc/environment
+      echo export ELECTRON_DISABLE_SANDBOX=1 > /etc/profile.d/electron-no-sandbox.sh
+      echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"' > /etc/chromium.d/vesselbox
+
+  - path: /usr/local/sbin/vesselbox-cn-support.sh
+    permissions: '0500'
+    content: |
+      # /bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        fonts-noto-cjk fcitx5 fcitx5-chinese-addons fcitx5-frontend-gtk3
+
+      cat >> /etc/environment << 'EOF'
+      GTK_IM_MODULE=fcitx
+      QT_IM_MODULE=fcitx
+      XMODIFIERS=@im=fcitx
+      EOF
+
+      cat >> /etc/profile.d/fcitx5.sh << 'EOF'
+      export GTK_IM_MODULE=fcitx
+      export QT_IM_MODULE=fcitx
+      export XMODIFIERS=@im=fcitx
+      EOF
+
+      mkdir -p /etc/xdg/autostart
+      cat > /etc/xdg/autostart/fcitx5.desktop << 'EOF'
+      [Desktop Entry]
+      Type=Application
+      Name=Fcitx 5
+      Exec=fcitx5 -d
+      EOF
+
+      su - vessel <<EOF
+
+      mkdir -p /home/vessel/.config/fcitx5
+      cat > /home/vessel/.config/fcitx5/profile <<DATA
+      [Groups/0]
+      Name=Default
+      Default Layout=us
+      DefaultIM=pinyin
+
+      [Groups/0/Items/0]
+      Name=keyboard-us
+      Layout=
+
+      [Groups/0/Items/1]
+      Name=pinyin
+      Layout=
+
+      [GroupOrder]
+      0=Default
+      DATA
+
+      EOF
+
+runcmd:
+  - set -e
+  - export DEBIAN_FRONTEND=noninteractive; apt update
+  - vesselbox-install-tigervnc.sh
+  - vesselbox-install-xfce.sh
+  - vesselbox-electron-compat.sh
+  - vesselbox-cn-support.sh
+
+  - su - vessel -c "vesselbox-install-opencode.sh --with-service"
+  - su - vessel -c "vesselbox-install-uv.sh"
+
+  - loginctl enable-linger vessel
+  - echo '欢迎使用 Vesselbox！' > /etc/motd
+
+power_state:
+  mode: halt

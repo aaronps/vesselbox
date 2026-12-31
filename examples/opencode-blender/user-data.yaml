@@ -1,0 +1,159 @@
+#cloud-config
+# Copyright 2026 Aaron Perez Sanchez
+# SPDX-License-Identifier: Apache-2.0
+
+ssh_pwauth: true
+
+apt:
+  preserve_sources_list: true
+
+users:
+  - name: vessel
+    # vessel
+    hashed_passwd: $6$79pteNebJvGLJp5P$CV59XDlRrF7lIJBy8j.JXNb4FL9FtxDi/zGLi7BdGJmIrqg0/H4muVh8F6PKa3wXpvA/PWB9S7J5Haw7xWCjp.
+    lock_passwd: false
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+
+write_files:
+  - path: /etc/motd
+    content: |
+      [!] Provisioning is still running or failed.
+      Check /var/log/cloud-init-output.log. If it failed, run:
+        docker compose stop <instance>
+        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
+        docker compose up -d <instance>
+
+  - path: /usr/local/bin/vesselbox-install-uv.sh
+    permissions: '0555'
+    content: |
+      #!/bin/sh
+      set -e
+      export UV_NO_MODIFY_PATH=1
+      curl -LsSf https://astral.sh/uv/install.sh | sh -s -- -v
+
+  - path: /usr/local/bin/vesselbox-install-opencode.sh
+    permissions: '0555'
+    content: |
+      #!/bin/sh
+      set -e
+      curl -fsSL https://opencode.ai/v2/install | bash 
+
+      if [ "${1:-}" = "--with-service" ]; then
+        mkdir -p ~/.config/systemd/user
+        cat > ~/.config/systemd/user/opencode.service << 'EOF'
+      [Unit]
+      Description=OpenCode Server
+      After=network.target
+
+      [Service]
+      Type=simple
+      ExecStart=/bin/sh -lc 'exec .opencode/bin/opencode serve --service --hostname 0.0.0.0'
+      Restart=always
+      RestartSec=3
+
+      [Install]
+      WantedBy=default.target
+      EOF
+
+        systemctl --user daemon-reload
+        systemctl --user enable --now opencode.service
+      fi
+
+  - path: /usr/local/sbin/vesselbox-install-xfce.sh
+    permissions: '0500'
+    content: |
+      #/bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        xfce4 dbus-x11 tango-icon-theme \
+        xfce4-terminal xfce4-taskmanager l3afpad viewnior librsvg2-common \
+        firefox-esr
+
+      mkdir -p /usr/local/share/applications
+      cp /usr/share/applications/xfce4-mail-reader.desktop /usr/local/share/applications/
+      echo "Hidden=true" | sudo tee -a /usr/local/share/applications/xfce4-mail-reader.desktop
+
+  - path: /usr/local/sbin/vesselbox-install-tigervnc.sh
+    permissions: '0500'
+    content: |
+      #/bin/bash
+      set -euo pipefail
+
+      apt install -y --no-install-recommends \
+        tigervnc-standalone-server tigervnc-tools \
+        novnc python3-websockify
+
+      mkdir -p /etc/systemd/system/tigervncserver@.service.d
+      cat > /etc/systemd/system/tigervncserver@.service.d/override.conf << 'EOF'
+      [Service]
+      Restart=always
+      RestartSec=3
+      EOF
+
+      cat > /usr/share/novnc/index.html << 'EOF'
+      <!DOCTYPE html><html><head>
+        <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true">
+      </head></html>
+      EOF
+
+      cat > /etc/systemd/system/novnc.service << 'EOF'
+      [Unit]
+      Description=noVNC web client for the TigerVNC desktop
+      After=tigervncserver@:0.service
+      Wants=tigervncserver@:0.service
+
+      [Service]
+      ExecStart=/usr/bin/websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900
+      Restart=always
+      RestartSec=3
+
+      [Install]
+      WantedBy=multi-user.target
+      EOF
+
+      echo ":0=vessel" > /etc/tigervnc/vncserver.users
+
+      su - vessel <<EOF
+      mkdir -p .config/tigervnc
+      
+      cat > .config/tigervnc/config <<DATA
+      geometry=1920x1080
+      localhost=no
+      securitytypes=TLSPlain,Plain
+      pamservice=tigervnc
+      alwaysshared
+      session=xfce
+      DATA
+
+      EOF
+
+      systemctl daemon-reload
+      systemctl enable tigervncserver@:0.service novnc.service
+
+  - path: '/usr/local/sbin/vesselbox-electron-compat.sh'
+    permissions: '0500'
+    content: |
+      #/bin/sh
+      set -e
+      mkdir -p /etc/profile.d /etc/chromium.d
+      echo ELECTRON_DISABLE_SANDBOX=1 >> /etc/environment
+      echo export ELECTRON_DISABLE_SANDBOX=1 > /etc/profile.d/electron-no-sandbox.sh
+      echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"' > /etc/chromium.d/vesselbox
+
+runcmd:
+  - set -e
+  - export DEBIAN_FRONTEND=noninteractive; apt update
+  - vesselbox-install-tigervnc.sh
+  - vesselbox-install-xfce.sh
+  - vesselbox-electron-compat.sh
+
+  - su - vessel -c "vesselbox-install-opencode.sh --with-service"
+  - su - vessel -c "vesselbox-install-uv.sh"
+
+  - loginctl enable-linger vessel
+  - echo 'Welcome to Vesselbox!' > /etc/motd
+
+power_state:
+  mode: halt
