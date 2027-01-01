@@ -249,7 +249,6 @@ through to the tenant.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `VESSELBOX_SETUP` | unset | Default options for `vesselbox-setup`, space-separated. Only options, not the command. |
-| `VESSELBOX_DISK` | unset | Path inside the container to a disk image file to mount as the tenant storage using a loop device. Bind mount the file at the same path. |
 | `VESSELBOX_USER` | `vessel` | Login user created by the default user-data. |
 | `VESSELBOX_PASSWORD` | unset | Plain password for the login user. Prompts interactively when running `vesselbox-setup` from a terminal if no password, hash or SSH key is set. Mutually exclusive with `VESSELBOX_PASSWORD_HASH`. |
 | `VESSELBOX_PASSWORD_HASH` | unset | Pre-hashed password for the login user (for example from `openssl passwd -6`). Mutually exclusive with `VESSELBOX_PASSWORD`. |
@@ -339,11 +338,9 @@ services:
 
     environment:
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
-      - VESSELBOX_DISK=/disk.img
 
     volumes:
-      # the disk image must be mounted at the VESSELBOX_DISK path
-      - ./loopdevice.img:/disk.img
+      - ./loopdevice.img:/config/disk.img
 ```
 
 Then initialize and start as usual:
@@ -355,6 +352,7 @@ docker compose up -d loopdevice
 See [examples/storage](examples/storage/) for a runnable example.
 
 Notes:
+- Mounting the image at `/config/disk.img` activates loop device storage.
 - The disk image is the tenant root filesystem. No `/tenant` volume is needed.
 - Use one disk image per running instance. Do not attach the same file to
   multiple instances at the same time.

@@ -41,6 +41,11 @@ cleanup() {
 [ -d "$VOLUME_DIR" ] || { echo "vesselbox-disk: $VOLUME_DIR does not exist in the image"; exit 1; }
 
 if mountpoint -q "$VOLUME_DIR"; then
+    mounted_source=$(findmnt -n -o SOURCE "$VOLUME_DIR" 2>/dev/null || true)
+    mounted_backing=$(cat "/sys/block/${mounted_source#/dev/}/loop/backing_file" 2>/dev/null || true)
+    if [ -n "$mounted_backing" ] && [ "$mounted_backing" = "$(realpath "$DISK")" ]; then
+        exit 0
+    fi
     echo "vesselbox-disk: $VOLUME_DIR has something already mounted"
     exit 1
 fi

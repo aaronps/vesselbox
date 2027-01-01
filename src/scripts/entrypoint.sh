@@ -18,6 +18,12 @@ set -e
 VESSELBOX_SYS_MODE="${VESSELBOX_SYS_MODE:-default}"
 
 VOLUME_DIR=/tenant
+DISK_IMG=/config/disk.img
+
+[ -z "${VESSELBOX_DISK+x}" ] || {
+    echo "VESSELBOX_DISK is no longer supported; mount the disk image at $DISK_IMG instead" >&2
+    exit 1
+}
 
 pre_checks() {
     test -e "$VOLUME_DIR" || { echo "Volume $VOLUME_DIR does not exists"; exit 1; }
@@ -305,10 +311,14 @@ pre_checks
 
 setup_cgroups
 
-[ -z "$VESSELBOX_DISK" ] || {
+if [ -e "$DISK_IMG" ]; then
+    [ -f "$DISK_IMG" ] || {
+        echo "Tenant disk $DISK_IMG is not a regular file" >&2
+        exit 1
+    }
     echo "Mounting tenant disk..."
-    /usr/local/sbin/vesselbox-disk.sh "$VESSELBOX_DISK" "$VOLUME_DIR"
-}
+    /usr/local/sbin/vesselbox-disk.sh "$DISK_IMG" "$VOLUME_DIR"
+fi
 
 prepare_volume
 

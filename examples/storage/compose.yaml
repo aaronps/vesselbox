@@ -8,12 +8,10 @@ services:
     network_mode: bridge
 
     environment:
-      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:26.04
-      - VESSELBOX_DISK=/disk.img
-    
-    # bind the file to the VESSELBOX_DISK path
+      - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/debian:13
+
     volumes:
-      - ./loopdevice.img:/disk.img
+      - ./loopdevice.img:/config/disk.img
 
     # the following 2 rules are needed to be able to use loop devices
     # the vesselbox service template includes them

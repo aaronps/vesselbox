@@ -17,6 +17,7 @@ set -eo pipefail
 
 VOLUME_DIR=/tenant
 CONFIG_DIR=/config
+DISK_IMG=$CONFIG_DIR/disk.img
 USER_DATA_TEMPLATE=/usr/share/vesselbox/user-data.tpl
 
 COMMAND=
@@ -35,6 +36,8 @@ die() {
     echo "$*"
     exit 1
 }
+
+[ -z "${VESSELBOX_DISK+x}" ] || die "VESSELBOX_DISK is no longer supported; mount the disk image at $DISK_IMG instead"
 
 usage() {
     echo "Usage: $(basename "$0") COMMAND [OPTIONS]"
@@ -61,7 +64,6 @@ usage() {
     echo "Environment:"
     echo "  VESSELBOX_SETUP       Default options, space separated, options only, e.g."
     echo "                        --insecure --registry=quay.io/aaa/bbb:123"
-    echo "  VESSELBOX_DISK        Disk image file to mount for the tenant"
     echo "  VESSELBOX_USER        Login user created by the default user-data (vessel)"
     echo "  VESSELBOX_PASSWORD    Password for the login user; prompts if unset"
     echo "  VESSELBOX_PASSWORD_HASH  Pre-hashed password for the login user"
@@ -333,10 +335,15 @@ if [ -n "$WITH_ENTRYPOINT" ] && [ "$SOURCE_KIND" = image ]; then
     die "--with-entrypoint cannot be used with --image; use --registry=URL"
 fi
 
+if [ "$SOURCE_KIND" = clone ]; then
+    [ "$SOURCE" != "$DISK_IMG" ] || die "Clone source cannot be $DISK_IMG"
+fi
+
 # P3 — storage resolution (first side effects)
-if [ -n "$VESSELBOX_DISK" ]; then
-    echo "Mounting tenant disk $VESSELBOX_DISK..."
-    /usr/local/sbin/vesselbox-disk.sh "$VESSELBOX_DISK" "$VOLUME_DIR" || die "Failed to mount tenant disk $VESSELBOX_DISK at $VOLUME_DIR"
+if [ -e "$DISK_IMG" ]; then
+    [ -f "$DISK_IMG" ] || die "Tenant disk $DISK_IMG is not a regular file"
+    echo "Mounting tenant disk $DISK_IMG..."
+    /usr/local/sbin/vesselbox-disk.sh "$DISK_IMG" "$VOLUME_DIR" || die "Failed to mount tenant disk $DISK_IMG at $VOLUME_DIR"
 fi
 
 if [ "$SOURCE_KIND" = clone ]; then
@@ -397,14 +404,6 @@ if [ "$SOURCE_KIND" = clone ]; then
         || [[ "$origin_real" == "$tenant_real"/* ]] \
         || [[ "$tenant_real" == "$origin_real"/* ]]; then
         die "Clone source $CLONE_ORIGIN is or overlaps the target $VOLUME_DIR"
-    fi
-    # realpath prefix matching cannot see an image file used as both the
-    # target and the source disk
-    if [ -n "$VESSELBOX_DISK" ] && [ -f "$CLONE_ORIGIN" ]; then
-        disk_real=$(realpath "$VESSELBOX_DISK") || die "Cannot resolve $VESSELBOX_DISK"
-        if [ "$disk_real" = "$origin_real" ]; then
-            die "Clone source $CLONE_ORIGIN is the tenant disk image $VESSELBOX_DISK"
-        fi
     fi
 
     # check if there is enough space
