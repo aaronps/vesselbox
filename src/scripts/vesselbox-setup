@@ -123,7 +123,9 @@ run_tenant_if_power_state() {
             exit 1
         fi
 
-        if [ -z "$(chroot-io "$VOLUME_DIR" read "/var/lib/cloud/instance/boot-finished" 2> /dev/null )" ]; then
+        if [ -z "$(chroot-io "$VOLUME_DIR" read "/var/lib/cloud/instance/boot-finished" 2> /dev/null )" ] \
+            || ! chroot-io "$VOLUME_DIR" read "/var/lib/cloud/data/result.json" 2> /dev/null \
+            | jq -e '.v1.errors | type == "array" and length == 0' >/dev/null; then
             echo "ERROR: cloud-init did not finish successfully" >&2
             exit 1
         fi

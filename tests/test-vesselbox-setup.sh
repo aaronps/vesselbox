@@ -36,6 +36,7 @@ sed -e "s|VOLUME_DIR=/tenant|VOLUME_DIR=$TENANT|" \
     -e "s|CONFIG_DIR=/config|CONFIG_DIR=$WORK/config|" \
     -e "s|USER_DATA_TEMPLATE=/usr/share/vesselbox/user-data.tpl|USER_DATA_TEMPLATE=$REPO_ROOT/docker/vesselbox/user-data.yaml|" \
     -e "s|/usr/local/sbin/vesselbox-disk.sh|$WORK/bin/vesselbox-disk.sh|" \
+    -e "s|/usr/local/sbin/entrypoint.sh|$WORK/bin/entrypoint.sh|" \
     -e "s|/mnt|$WORK/mnt|g" \
     "$SRC_SCRIPT" > "$SCRIPT"
 chmod +x "$SCRIPT"
@@ -93,7 +94,12 @@ case $cmd in
 esac
 EOF
 
-chmod +x "$WORK/bin/crane" "$WORK/bin/vesselbox-disk.sh" "$WORK/bin/chroot-io" "$WORK/bin2/du"
+cat > "$WORK/bin/entrypoint.sh" <<'EOF'
+#!/bin/bash
+echo "entrypoint started"
+EOF
+
+chmod +x "$WORK/bin/crane" "$WORK/bin/vesselbox-disk.sh" "$WORK/bin/chroot-io" "$WORK/bin2/du" "$WORK/bin/entrypoint.sh"
 export PATH="$WORK/bin:$PATH"
 
 # The default user-data template needs credentials unless /config/user-data exists.
@@ -206,12 +212,26 @@ t "missing storage refused" 1 "missing or not a directory" \
     env PATH="$WORK/bin:$PATH" "$SB" init --registry=a
 
 fresh_data
-t "failing tenant disk mount refused" 1 "Failed to mount tenant disk" \
-    env PATH="$WORK/bin:$PATH" VESSELBOX_DISK=$WORK/nonexistent.disk "$SB" init --registry=a
+t "VESSELBOX_DISK refused" 1 "VESSELBOX_DISK is no longer supported" \
+    env PATH="$WORK/bin:$PATH" VESSELBOX_DISK=/disk.img "$SB" init --registry=a
+t "empty VESSELBOX_DISK refused" 1 "VESSELBOX_DISK is no longer supported" \
+    env PATH="$WORK/bin:$PATH" VESSELBOX_DISK= "$SB" init --registry=a
 
+mkdir -p "$WORK/config"
+t "clone source cannot be tenant disk image" 1 "Clone source cannot be $WORK/config/disk.img" \
+    env PATH="$WORK/bin:$PATH" "$SB" reclone --clone-source=$WORK/config/disk.img
+
+echo d > "$WORK/config/disk.img"
 fresh_data
 t "disk mounted before state check (init refuses mounted content)" 1 "has data" \
-    env PATH="$WORK/bin:$PATH" VESSELBOX_DISK=$WORK/disk-src "$SB" init --registry=a
+    env PATH="$WORK/bin:$PATH" "$SB" init --registry=a
+assert "disk content written to tenant" test -f "$TENANT/.disk-content"
+
+rm -f "$WORK/config/disk.img"
+mkdir -p "$WORK/config/disk.img"
+t "non-file tenant disk refused" 1 "is not a regular file" \
+    env PATH="$WORK/bin:$PATH" "$SB" reinit --registry=a
+rm -rf "$WORK/config/disk.img"
 
 # --- P4: state validation ---
 
@@ -252,11 +272,6 @@ fresh_data
 t "clone source invalid form refused (fifo)" 1 "not a valid source form" \
     env PATH="$WORK/bin:$PATH" "$SB" reclone --clone-source=$WORK/fifo-src
 assert "invalid source form leaves target untouched" test -f "$TENANT/old.txt"
-
-fresh_mnt
-fresh_data
-t "same disk image as target and source refused" 1 "is the tenant disk image" \
-    env PATH="$WORK/bin:$PATH" VESSELBOX_DISK=$WORK/disk.img "$SB" reclone --clone-source=$WORK/disk.img
 
 fresh_mnt
 fresh_data
@@ -321,9 +336,11 @@ assert "reclone copied source" test -f "$TENANT/a.txt"
 
 fresh_mnt
 fresh_empty
-out=$(env PATH="$WORK/bin:$PATH" VESSELBOX_DISK=$WORK/disk-src "$SB" reclone --clone-source=$WORK/src 2>&1)
+cp "$WORK/disk.img" "$WORK/config/disk.img"
+out=$(env PATH="$WORK/bin:$PATH" "$SB" reclone --clone-source=$WORK/src 2>&1)
 assert "reclone with tenant disk fills source" \
-    sh -c "echo '$out' | grep -q 'Done.' && test -f '$TENANT/a.txt' && test ! -e '$TENANT/old.txt'"
+    sh -c "echo '$out' | grep -q 'Done.' && test -f '$TENANT/a.txt' && test ! -e '$TENANT/old.txt' && test ! -e '$TENANT/.disk-content'"
+rm -f "$WORK/config/disk.img"
 
 echo ""
 echo "passed: $PASS, failed: $FAIL"
