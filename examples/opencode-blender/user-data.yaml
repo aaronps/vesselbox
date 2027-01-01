@@ -37,11 +37,19 @@ write_files:
     content: |
       #!/bin/sh
       set -e
+      DISPLAY_LINE=""
+      WITH_SERVICE=0
+      for arg in "$@"; do
+        case "$arg" in
+          --with-service) WITH_SERVICE=1 ;;
+          --with-display) DISPLAY_LINE="Environment=DISPLAY=:0" ;;
+        esac
+      done
       curl -fsSL https://opencode.ai/v2/install | bash 
 
-      if [ "${1:-}" = "--with-service" ]; then
+      if [ "${WITH_SERVICE}" = 1 ]; then
         mkdir -p ~/.config/systemd/user
-        cat > ~/.config/systemd/user/opencode.service << 'EOF'
+        cat > ~/.config/systemd/user/opencode.service << EOF
       [Unit]
       Description=OpenCode Server
       After=network.target
@@ -51,6 +59,7 @@ write_files:
       ExecStart=/bin/bash -lc 'exec .opencode/bin/opencode serve --service --hostname 0.0.0.0'
       Restart=always
       RestartSec=3
+      ${DISPLAY_LINE}
 
       [Install]
       WantedBy=default.target
@@ -149,7 +158,7 @@ runcmd:
   - vesselbox-install-xfce.sh
   - vesselbox-electron-compat.sh
 
-  - su - vessel -c "vesselbox-install-opencode.sh --with-service"
+  - su - vessel -c "vesselbox-install-opencode.sh --with-service --with-display"
   - su - vessel -c "vesselbox-install-uv.sh"
 
   - loginctl enable-linger vessel

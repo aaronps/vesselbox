@@ -51,7 +51,11 @@ opencode pair --url http://127.0.0.1:24096
 
 Pick a vision-capable model in OpenCode so the agent can inspect the VNC screen and its own renders.
 
-First, ask OpenCode to set up Blender and the MCP bridge:
+### Option A: Blender installed using `apt`
+
+Apt repositories contain an older version of Blender, but they compile for arm64 too, use this option if you need arm support.
+
+This example used DeepSeek flash free model. Ask OpenCode to set up Blender and the MCP bridge:
 
 ```
 Install blender using apt then launch it so I can see it on vnc, then install mcp-for-blender and register it in opencode.
@@ -76,6 +80,24 @@ View the live Blender window with a VNC client or in the browser through noVNC. 
 ![Blender in the TigerVNC viewer](tigervnc-blender.jpg)
 
 ![Blender in the noVNC browser view](browservnc-render.jpg)
+
+### Option B: Install latest official Blender 
+
+This option used Hy4.1 flash free model. Ask OpenCode to set up Blender and its official MCP add-on:
+
+```
+Install the latest Blender for Linux from Blender's official mirror (https://mirror.blender.org/release/) extract it in the home directory, and create a symlink at ~/.local/bin/blender. Set OpenGL as Blender's default backend in its saved preferences. Create menu and desktop shortcuts. Install Blender Lab's official MCP add-on and server and register it globally in OpenCode, then launch Blender on the VNC desktop. Passwordless sudo is available if system packages are needed.
+```
+This took about 7 minutes. The agent installed a bunch of dependencies too, like xz-utils, git, and others.
+
+When ready, create a folder and open it as a project in OpenCode. Model something:
+```
+Model a container vessel in Blender with the word 'VESSELBOX' written near the front bow on both sides of the hull.
+```
+
+This run finished building and rendering the vessel right as it hit the free tier token limit, a nice demonstration of what you can build out of the box using only OpenCode's free models:
+
+![OpenCode render preview b](draw-vessel-b.jpg)
 
 ## 5. Managing the OpenCode service
 
