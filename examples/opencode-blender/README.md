@@ -17,7 +17,7 @@ cp compose.override.cn.yaml compose.override.yaml
 ## 2. Initialize and start
 
 ```sh
-docker compose run --rm blenderbox --setup init
+docker compose run --rm blenderbox --init
 docker compose up -d
 ```
 

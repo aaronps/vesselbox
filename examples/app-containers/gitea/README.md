@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize the volume:
-docker compose run --rm gitea --setup init
+docker compose run --rm gitea --init
 
 # Start:
 docker compose up -d gitea

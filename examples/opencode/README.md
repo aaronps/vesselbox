@@ -15,7 +15,7 @@ If you'd rather set it up manually in an existing instance, you can run `curl -f
 From `examples/opencode`, initialize the volume and start the container:
 
 ```sh
-docker compose run --rm opencode --setup init
+docker compose run --rm opencode --init
 docker compose up -d
 ```
 

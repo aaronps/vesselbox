@@ -144,7 +144,7 @@ if docker volume inspect "$NAME" > /dev/null 2>&1; then
     case "$ANSWER" in
         yes|y|Yes|YES|Y)
             echo "Reinitializing the existing volume"
-            INIT_ARGS[0]=reinit
+            INIT_ARGS+=(--force)
             ;;
         *)
             echo "Reusing the existing volume with its data"

@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize:
-docker compose run --rm valkey --setup init
+docker compose run --rm valkey --init
 
 # Start:
 docker compose up -d valkey

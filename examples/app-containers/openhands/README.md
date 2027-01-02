@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize the volume:
-docker compose run --rm openhands --setup init
+docker compose run --rm openhands --init
 
 # Start:
 docker compose up -d openhands

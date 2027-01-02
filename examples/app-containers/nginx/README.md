@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize the volume (first time):
-docker compose run --rm nginx --setup init
+docker compose run --rm nginx --init
 
 # Start:
 docker compose up -d nginx

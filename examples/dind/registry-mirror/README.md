@@ -19,8 +19,8 @@ Start `registry` first. With the China override, the OS images are pulled throug
 ```sh
 docker compose up -d registry
 
-docker compose run --rm box1 --setup init
-docker compose run --rm box2 --setup init
+docker compose run --rm box1 --init
+docker compose run --rm box2 --init
 
 docker compose up -d
 ```

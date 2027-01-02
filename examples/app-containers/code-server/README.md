@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize the volume:
-docker compose run --rm code-server --setup init
+docker compose run --rm code-server --init
 
 # Start:
 docker compose up -d code-server

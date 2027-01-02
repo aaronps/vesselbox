@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize:
-docker compose run --rm postgres --setup init
+docker compose run --rm postgres --init
 
 # Start:
 docker compose up -d postgres

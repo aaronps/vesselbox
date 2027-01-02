@@ -15,7 +15,7 @@ cp compose.override.cn.yaml compose.override.yaml
 ## 2. Initialize and start
 
 ```sh
-docker compose run --rm desktop --setup init
+docker compose run --rm desktop --init
 docker compose up -d
 ```
 

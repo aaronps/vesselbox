@@ -25,6 +25,8 @@ SOURCE_KIND=
 SOURCE=
 INSECURE=
 RESEED=
+FORCE=
+OVERWRITE=
 WITH_ENTRYPOINT=
 CLONE_ORIGIN=
 TARGET_EMPTY=1
@@ -46,16 +48,15 @@ usage() {
     echo ""
     echo "Commands:"
     echo "  init                  Extract into an empty volume"
-    echo "  reinit                Delete existing volume data, then extract"
-    echo "  overwrite             Extract over existing volume data (may cause issues)"
     echo "  clone                 Copy a volume or disk image into an empty volume"
-    echo "  reclone               Delete existing volume data, then copy"
     echo ""
     echo "Options:"
     echo "  --registry=URL        Pull and extract an image from a container registry"
     echo "  --image=PATH          Extract from a local container image file"
     echo "  --rootfs=PATH         Extract from a rootfs tarball"
     echo "  --clone-source=PATH   Sets the clone source"
+    echo "  -f, --force           Delete existing volume data before extracting or copying"
+    echo "  --overwrite           Extract over existing volume data (init only; may cause issues)"
     echo "  --insecure            Allow insecure registry connections"
     echo "  --with-entrypoint     Generate the tenant init from the registry image config"
     echo "  --reseed              Reseed a duplicate from /config"
@@ -75,10 +76,10 @@ usage() {
     echo ""
     echo "Examples:"
     echo "  $(basename "$0") init --registry=myregistry.com/myimage:latest"
-    echo "  $(basename "$0") reinit --rootfs=/path/to/rootfs.tar.gz"
-    echo "  $(basename "$0") overwrite --image=/path/to/image.tar"
+    echo "  $(basename "$0") init --force --rootfs=/path/to/rootfs.tar.gz"
+    echo "  $(basename "$0") init --overwrite --image=/path/to/image.tar"
     echo "  $(basename "$0") clone --clone-source=/mnt"
-    echo "  $(basename "$0") reclone --clone-source=/images/old.disk"
+    echo "  $(basename "$0") clone --force --clone-source=/images/old.disk"
 }
 
 prompt_password() {
@@ -298,12 +299,20 @@ while [ $# -ge 1 ]; do
             RESEED=1
             ;;
 
+        -f|--force)
+            FORCE=1
+            ;;
+
+        --overwrite)
+            OVERWRITE=1
+            ;;
+
         --help)
             usage
             exit 0
             ;;
 
-        init|reinit|overwrite|clone|reclone)
+        init|clone)
             [ -z "$COMMAND" ] || die "Multiple commands given ('$COMMAND' and '$1')"
             COMMAND=$1
             ;;
@@ -319,16 +328,23 @@ done
 [ -n "$COMMAND" ] || die "Missing command. use vesselbox-setup --help"
 
 case $COMMAND in
-    init|reinit|overwrite)
+    init)
         case $SOURCE_KIND in
             registry|image|rootfs) ;;
             *) die "$COMMAND requires a source: --registry=URL, --image=PATH or --rootfs=PATH; use vesselbox-setup --help" ;;
         esac
         ;;
-    clone|reclone)
+    clone)
         [ "$SOURCE_KIND" = clone ] || die "$COMMAND requires --clone-source=PATH; use vesselbox-setup --help"
+        if [ -n "$OVERWRITE" ]; then
+            die "--overwrite can only be used with init"
+        fi
         ;;
 esac
+
+if [ -n "$FORCE" ] && [ -n "$OVERWRITE" ]; then
+    die "--force and --overwrite cannot be combined"
+fi
 
 # P2 — static validation
 [ -n "$SOURCE" ] || die "Empty value for --$SOURCE_KIND; use vesselbox-setup --help"
@@ -375,17 +391,15 @@ else
     TARGET_EMPTY=
 fi
 
-case $COMMAND in
-    init)
-        [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; ensure it is stopped and use \`reinit\` to wipe and init."
-        ;;
-    clone)
-        [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; ensure it is stopped and use \`reclone\` to wipe and clone."
-        ;;
-    overwrite)
-        echo "WARNING: extracting over existing data, mixed content can produce a broken environment."
-        ;;
-esac
+if [ -n "$OVERWRITE" ]; then
+    echo "WARNING: extracting over existing data, mixed content can produce a broken environment."
+elif [ -z "$FORCE" ]; then
+    case $COMMAND in
+        init|clone)
+            [ -n "$TARGET_EMPTY" ] || die "Target $VOLUME_DIR has data; ensure it is stopped and use \`--force\` to wipe and $COMMAND."
+            ;;
+    esac
+fi
 
 # the tool validates only existence, form and non-emptiness; whether the
 # source is inactive is the operator's responsibility
@@ -435,20 +449,13 @@ fi
 
 # P5 — delete tenant data if needed
 if [ -z "$TARGET_EMPTY" ] || [ -n "$LOST_FOUND" ]; then
-    case $COMMAND in
-        reinit|reclone)
-            echo "Deleting existing tenant data..."
-            find "$VOLUME_DIR" -mindepth 1 -delete || die "Failed to delete existing data in $VOLUME_DIR; run $COMMAND again to retry"
-            echo "Deleting existing tenant data... Done."
-            ;;
-        overwrite)
-            ;;
-        # the remaining is the LOST_FOUND case
-        *)
-            find "$VOLUME_DIR" -mindepth 1 -delete || die "Failed to remove $VOLUME_DIR/lost+found"
-            ;;
-
-    esac
+    if [ -n "$FORCE" ]; then
+        echo "Deleting existing tenant data..."
+        find "$VOLUME_DIR" -mindepth 1 -delete || die "Failed to delete existing data in $VOLUME_DIR; run $COMMAND again to retry"
+        echo "Deleting existing tenant data... Done."
+    elif [ -z "$OVERWRITE" ]; then
+        find "$VOLUME_DIR" -mindepth 1 -delete || die "Failed to remove $VOLUME_DIR/lost+found"
+    fi
 fi
 
 # P6 — provisioning
@@ -457,22 +464,22 @@ case $SOURCE_KIND in
     registry)
         echo "Pulling and extracting $SOURCE"
         crane export "${CRANE_ARGS[@]}" "$SOURCE" - | tar -xC "$VOLUME_DIR" \
-            || die "Provisioning failed; environment incomplete; run reinit to reset and retry"
+            || die "Provisioning failed; environment incomplete; re-run with --force to reset and retry"
         ;;
     image)
         echo "Extracting $SOURCE"
         crane export - - < "$SOURCE" | tar -xC "$VOLUME_DIR" \
-            || die "Provisioning failed; environment incomplete; run reinit to reset and retry"
+            || die "Provisioning failed; environment incomplete; re-run with --force to reset and retry"
         ;;
     rootfs)
         echo "Extracting $SOURCE"
         tar -xC "$VOLUME_DIR" -f "$SOURCE" \
-            || die "Provisioning failed; environment incomplete; run reinit to reset and retry"
+            || die "Provisioning failed; environment incomplete; re-run with --force to reset and retry"
         ;;
     clone)
         echo "Cloning $SOURCE into $VOLUME_DIR"
         cp -axT "$SOURCE" "$VOLUME_DIR" \
-            || die "Provisioning failed; environment incomplete; run reclone to reset and retry"
+            || die "Provisioning failed; environment incomplete; re-run with --force to reset and retry"
         ;;
 esac
 
@@ -532,14 +539,16 @@ fi
 
 # P6.5 — cloud-init user-data
 case $COMMAND in
-    init|reinit)
-        setup_cloud_init \
-            || die "Cloud-init setup failed; environment incomplete; run reinit to reset and retry"
+    init)
+        if [ -z "$OVERWRITE" ]; then
+            setup_cloud_init \
+                || die "Cloud-init setup failed; environment incomplete; run init --force to reset and retry"
+        fi
         ;;
-    clone|reclone)
+    clone)
         if [ -n "$RESEED" ]; then
             setup_cloud_init \
-                || die "Cloud-init setup failed; environment incomplete; run reclone to reset and retry"
+                || die "Cloud-init setup failed; environment incomplete; run clone --force to reset and retry"
         fi
         ;;
 esac

@@ -22,7 +22,8 @@ Usage: entrypoint.sh [OPTION | COMMAND [ARGS ...]]
 Run the vesselbox supervisor, or run operator tasks.
 
 Options:
-  --setup ...           Run tenant initalization tasks.
+  --init [ARGS...]      Initialize the tenant volume
+  --clone [ARGS...]     Clone into the tenant volume
   --help, -h            Show this help message
 
 Arguments:
@@ -33,15 +34,20 @@ Examples:
   entrypoint.sh
   entrypoint.sh bash
   entrypoint.sh cat /etc/os-release
-  entrypoint.sh --setup init
-  entrypoint.sh --setup --help
+  entrypoint.sh --init --registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
+  entrypoint.sh --init --force
+  entrypoint.sh --clone --clone-source=/images/old.disk
 EOF
 }
 
 case "${1-}" in
-    --setup)
+    --init)
         shift
-        exec vesselbox-setup "$@"
+        exec vesselbox-setup init "$@"
+        ;;
+    --clone)
+        shift
+        exec vesselbox-setup clone "$@"
         ;;
     --help|-h)
         usage

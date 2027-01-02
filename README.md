@@ -27,7 +27,7 @@ Prebuilt OS images are published on `ghcr.io/aaronps/vesselbox`. All of them inc
 | Arch Linux | `ghcr.io/aaronps/vesselbox/archlinux:latest` | systemd, `amd64` only |
 
 You are not limited to these images: many container images can be provisioned
-with `--setup` and `--registry` (see [Examples](#examples)).
+with `--init --registry=` (see [Examples](#examples)).
 
 ## Quick Start
 
@@ -35,7 +35,7 @@ with `--setup` and `--registry` (see [Examples](#examples)).
 2. Open `compose.yaml`, adjust your options, and set a free host port (default is `12345`).
 3. Initialize the instance (you will be prompted to set a password for the `vessel` user):
    ```sh
-   docker compose run --rm mybox --setup init
+   docker compose run --rm mybox --init
    ```
 4. Start the container and connect via SSH:
    ```sh
@@ -102,7 +102,7 @@ services:
 
 1. Initialize new instance:
    ```sh
-   docker compose run --rm mybox --setup init
+   docker compose run --rm mybox --init
    ```
 
 2. Start as a service:
@@ -222,20 +222,17 @@ docker logs mybox
 
 ### Preparing instances
 
-Instances are prepared with `--setup` inside the supervisor image:
+Instances are prepared with `--init` or `--clone`:
 ```sh
-docker compose run --rm mybox --setup init
+docker compose run --rm mybox --init
 ```
 
-Commands:
+Flags:
 
-| Command | Action |
+| Flag | Action |
 | --- | --- |
-| `init` | Extract into an empty volume |
-| `reinit` | Delete existing volume data, then extract |
-| `overwrite` | Extract over existing volume data (may cause issues) |
-| `clone` | Copy a volume or disk image into an empty volume |
-| `reclone` | Delete existing volume data, then copy |
+| `--init` | Initializes a tenant volume |
+| `--clone` | Copy from `--clone-source` into an tenant volume |
 
 Options:
 
@@ -245,15 +242,15 @@ Options:
 | `--image=PATH` | Extract from a local container image file |
 | `--rootfs=PATH` | Extract from a rootfs tarball |
 | `--clone-source=PATH` | Set the clone source (directory or disk image) |
+| `-f, --force` | Delete existing volume data before extracting or copying |
+| `--overwrite` | Extract over existing volume data without wiping (`init` only; may cause issues) |
 | `--insecure` | Allow insecure registry connections |
 | `--with-entrypoint` | Generate the tenant init from the registry image config, used when importing arbitrary container images as tenant rootfs |
 | `--reseed` | Reseed cloned instance using `/config/user-data`|
 | `--help` | Show help |
 
 It is possible to pass options by using `VESSELBOX_SETUP` environment variable. Making
-it convenient to store in the compose file. Note that the `command` (init/clone/etc)
-cannot be stored here, it has to be written on the command line after the instance
-name:
+it convenient to store in the compose file:
 ```yaml
 services:
   mybox:
@@ -280,9 +277,9 @@ through to the tenant.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `VESSELBOX_SETUP` | unset | Default options for `--setup`, space-separated. Only options, not the command. |
+| `VESSELBOX_SETUP` | unset | Default options for `--init` / `--clone`, space-separated. |
 | `VESSELBOX_USER` | `vessel` | Login user created by the default user-data. |
-| `VESSELBOX_PASSWORD` | unset | Plain password for the login user. Prompts interactively when running `--setup` from a terminal if no password, hash or SSH key is set. Mutually exclusive with `VESSELBOX_PASSWORD_HASH`. |
+| `VESSELBOX_PASSWORD` | unset | Plain password for the login user. Prompts interactively when running `--init` from a terminal if no password, hash or SSH key is set. Mutually exclusive with `VESSELBOX_PASSWORD_HASH`. |
 | `VESSELBOX_PASSWORD_HASH` | unset | Pre-hashed password for the login user (for example from `openssl passwd -6`). Mutually exclusive with `VESSELBOX_PASSWORD`. |
 | `VESSELBOX_ROOT_PASSWORD` | unset | Plain root password. Root is locked when unset. Mutually exclusive with `VESSELBOX_ROOT_PASSWORD_HASH`. |
 | `VESSELBOX_ROOT_PASSWORD_HASH` | unset | Pre-hashed root password. Mutually exclusive with `VESSELBOX_ROOT_PASSWORD`. |
@@ -311,12 +308,12 @@ cloud-config instead of using the default user-data:
      - mybox:/tenant
      - ./user-data.yaml:/config/user-data:ro
    ```
-3. Run `--setup init` or `--setup reinit`:
+3. Run `--init`:
    ```sh
-   docker compose run --rm mybox --setup init
+   docker compose run --rm mybox --init
 
    # Or mount it directly during setup if you skipped step 2:
-   docker compose run --rm -v ./user-data.yaml:/config/user-data:ro mybox --setup init
+   docker compose run --rm -v ./user-data.yaml:/config/user-data:ro mybox --init
    ```
 
 When `/config/user-data` is present, it is used verbatim; otherwise, the
@@ -378,7 +375,7 @@ services:
 
 Then initialize and start as usual:
 ```sh
-docker compose run --rm loopdevice --setup init
+docker compose run --rm loopdevice --init
 docker compose up -d loopdevice
 ```
 
