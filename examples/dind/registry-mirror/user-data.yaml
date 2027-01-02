@@ -38,33 +38,38 @@ write_files:
         override_path = true
         capabilities = ["pull", "resolve"]
 
+  # install docker-cli ubuntu/debian version
+  - path: /usr/local/sbin/vesselbox-install-docker-cli.sh
+    permissions: '0500'
+    content: |
+      #!/bin/sh
+      set -e
+      . /etc/os-release
+
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSLo /etc/apt/keyrings/docker.asc https://download.docker.com/linux/$ID/gpg 
+      chmod a+r /etc/apt/keyrings/docker.asc
+
+      cat > /etc/apt/sources.list.d/docker.sources <<EOF
+      Types: deb
+      URIs: https://download.docker.com/linux/$ID
+      Suites: $VERSION_CODENAME
+      Components: stable
+      Signed-By: /etc/apt/keyrings/docker.asc
+      EOF
+
+      apt update
+      apt install -y docker-ce-cli
+
+      addgroup docker
+      chmod 660 /run/docker.sock
+      chgrp docker /run/docker.sock
+
 runcmd:
-  # install docker-cli
-  - |
-    set -e
-    # Add Docker's official GPG key:
-    install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-    chmod a+r /etc/apt/keyrings/docker.asc
-
-    # Add the repository to Apt sources:
-    cat > /etc/apt/sources.list.d/docker.sources <<EOF
-    Types: deb
-    URIs: https://download.docker.com/linux/debian
-    Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
-    Components: stable
-    Architectures: $(dpkg --print-architecture)
-    Signed-By: /etc/apt/keyrings/docker.asc
-    EOF
-
-    # install cli only, compose and buildx will be auto-installed
-    apt update && apt install -y docker-ce-cli
-
-    # installing the cli does not create the docker group, let's do it!
-    addgroup docker
-
-    # add the default user to the docker group so it can use it without sudo
-    adduser vessel docker
+  - set -e
+  - vesselbox-install-docker-cli.sh
+  # add the default user to the docker group so it can use it without sudo
+  - adduser vessel docker
 
 power_state:
   mode: halt
