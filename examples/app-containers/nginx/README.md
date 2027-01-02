@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize the volume (first time):
-docker compose run --rm --entrypoint vesselbox-setup nginx init
+docker compose run --rm nginx --setup init
 
 # Start:
 docker compose up -d nginx

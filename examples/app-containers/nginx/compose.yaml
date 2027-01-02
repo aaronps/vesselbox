@@ -12,7 +12,7 @@ services:
     network_mode: bridge
 
     environment:
-      # options for vesselbox-setup, the command goes on the command line
+      # setup options
       - VESSELBOX_SETUP=--registry=docker.io/library/nginx:alpine --with-entrypoint
 
     # ports:

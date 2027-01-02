@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize:
-docker compose run --rm --entrypoint vesselbox-setup valkey init
+docker compose run --rm valkey --setup init
 
 # Start:
 docker compose up -d valkey

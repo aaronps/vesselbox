@@ -21,7 +21,7 @@ write_files:
       [!] Provisioning is still running or failed.
       Check /var/log/cloud-init-output.log. If it failed, run:
         docker compose stop <instance>
-        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
+        docker compose run --rm <instance> --setup reinit
         docker compose up -d <instance>
 
   - path: /usr/local/sbin/vesselbox-install-xfce.sh

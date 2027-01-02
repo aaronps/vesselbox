@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize:
-docker compose run --rm --entrypoint vesselbox-setup postgres init
+docker compose run --rm postgres --setup init
 
 # Start:
 docker compose up -d postgres

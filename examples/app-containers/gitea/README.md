@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize the volume:
-docker compose run --rm --entrypoint vesselbox-setup gitea init
+docker compose run --rm gitea --setup init
 
 # Start:
 docker compose up -d gitea

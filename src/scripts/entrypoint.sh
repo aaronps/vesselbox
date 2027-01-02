@@ -15,6 +15,40 @@
 
 set -e
 
+usage() {
+    cat <<'EOF'
+Usage: entrypoint.sh [OPTION | COMMAND [ARGS ...]]
+
+Run the vesselbox supervisor, or run operator tasks.
+
+Options:
+  --setup ...           Run tenant initalization tasks.
+  --help, -h            Show this help message
+
+Arguments:
+  (none)                Boot the tenant OS inside the supervisor
+  COMMAND [ARGS...]     Run a one-off command inside the tenant environment
+
+Examples:
+  entrypoint.sh
+  entrypoint.sh bash
+  entrypoint.sh cat /etc/os-release
+  entrypoint.sh --setup init
+  entrypoint.sh --setup --help
+EOF
+}
+
+case "${1-}" in
+    --setup)
+        shift
+        exec vesselbox-setup "$@"
+        ;;
+    --help|-h)
+        usage
+        exit 0
+        ;;
+esac
+
 VESSELBOX_SYS_MODE="${VESSELBOX_SYS_MODE:-default}"
 
 VOLUME_DIR=/tenant

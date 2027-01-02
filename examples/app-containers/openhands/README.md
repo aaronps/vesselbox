@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize the volume:
-docker compose run --rm --entrypoint vesselbox-setup openhands init
+docker compose run --rm openhands --setup init
 
 # Start:
 docker compose up -d openhands

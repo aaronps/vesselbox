@@ -16,7 +16,7 @@ mkfs.ext4 loopdevice.img
 Use:
 ```sh
 # init it
-docker compose run --rm --entrypoint vesselbox-setup loopdevice init
+docker compose run --rm loopdevice --setup init
 
 # one-off run, with console login
 docker compose run --rm loopdevice

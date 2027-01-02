@@ -27,7 +27,7 @@ Prebuilt OS images are published on `ghcr.io/aaronps/vesselbox`. All of them inc
 | Arch Linux | `ghcr.io/aaronps/vesselbox/archlinux:latest` | systemd, `amd64` only |
 
 You are not limited to these images: many container images can be provisioned
-with `vesselbox-setup --registry` (see [Examples](#examples)).
+with `--setup` and `--registry` (see [Examples](#examples)).
 
 ## Quick Start
 
@@ -35,7 +35,7 @@ with `vesselbox-setup --registry` (see [Examples](#examples)).
 2. Open `compose.yaml`, adjust your options, and set a free host port (default is `12345`).
 3. Initialize the instance (you will be prompted to set a password for the `vessel` user):
    ```sh
-   docker compose run --rm --entrypoint vesselbox-setup mybox init
+   docker compose run --rm mybox --setup init
    ```
 4. Start the container and connect via SSH:
    ```sh
@@ -87,7 +87,7 @@ services:
       service: vesselbox
 
     environment:
-      # define default options for vesselbox-setup, not required but 6 months
+      # define default setup options, not required but 6 months
       # from now you may want to remember where this instance came from
       - VESSELBOX_SETUP=--registry=ghcr.io/aaronps/vesselbox/ubuntu:24.04
 
@@ -102,7 +102,7 @@ services:
 
 1. Initialize new instance:
    ```sh
-   docker compose run --rm --entrypoint vesselbox-setup mybox init
+   docker compose run --rm mybox --setup init
    ```
 
 2. Start as a service:
@@ -222,9 +222,9 @@ docker logs mybox
 
 ### Preparing instances
 
-Instances are prepared with `vesselbox-setup` inside the supervisor image:
+Instances are prepared with `--setup` inside the supervisor image:
 ```sh
-docker compose run --rm --entrypoint vesselbox-setup mybox init
+docker compose run --rm mybox --setup init
 ```
 
 Commands:
@@ -280,9 +280,9 @@ through to the tenant.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `VESSELBOX_SETUP` | unset | Default options for `vesselbox-setup`, space-separated. Only options, not the command. |
+| `VESSELBOX_SETUP` | unset | Default options for `--setup`, space-separated. Only options, not the command. |
 | `VESSELBOX_USER` | `vessel` | Login user created by the default user-data. |
-| `VESSELBOX_PASSWORD` | unset | Plain password for the login user. Prompts interactively when running `vesselbox-setup` from a terminal if no password, hash or SSH key is set. Mutually exclusive with `VESSELBOX_PASSWORD_HASH`. |
+| `VESSELBOX_PASSWORD` | unset | Plain password for the login user. Prompts interactively when running `--setup` from a terminal if no password, hash or SSH key is set. Mutually exclusive with `VESSELBOX_PASSWORD_HASH`. |
 | `VESSELBOX_PASSWORD_HASH` | unset | Pre-hashed password for the login user (for example from `openssl passwd -6`). Mutually exclusive with `VESSELBOX_PASSWORD`. |
 | `VESSELBOX_ROOT_PASSWORD` | unset | Plain root password. Root is locked when unset. Mutually exclusive with `VESSELBOX_ROOT_PASSWORD_HASH`. |
 | `VESSELBOX_ROOT_PASSWORD_HASH` | unset | Pre-hashed root password. Mutually exclusive with `VESSELBOX_ROOT_PASSWORD`. |
@@ -311,12 +311,12 @@ cloud-config instead of using the default user-data:
      - mybox:/tenant
      - ./user-data.yaml:/config/user-data:ro
    ```
-3. Run `vesselbox-setup init` or `reinit`:
+3. Run `--setup init` or `--setup reinit`:
    ```sh
-   docker compose run --rm --entrypoint vesselbox-setup mybox init
+   docker compose run --rm mybox --setup init
 
    # Or mount it directly during setup if you skipped step 2:
-   docker compose run --rm --entrypoint vesselbox-setup -v ./user-data.yaml:/config/user-data:ro mybox init
+   docker compose run --rm -v ./user-data.yaml:/config/user-data:ro mybox --setup init
    ```
 
 When `/config/user-data` is present, it is used verbatim; otherwise, the
@@ -378,7 +378,7 @@ services:
 
 Then initialize and start as usual:
 ```sh
-docker compose run --rm --entrypoint vesselbox-setup loopdevice init
+docker compose run --rm loopdevice --setup init
 docker compose up -d loopdevice
 ```
 

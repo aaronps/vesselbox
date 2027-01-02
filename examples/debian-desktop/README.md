@@ -15,7 +15,7 @@ cp compose.override.cn.yaml compose.override.yaml
 ## 2. Initialize and start
 
 ```sh
-docker compose run --rm --entrypoint vesselbox-setup desktop init
+docker compose run --rm desktop --setup init
 docker compose up -d
 ```
 

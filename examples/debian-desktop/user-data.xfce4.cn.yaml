@@ -39,7 +39,7 @@ write_files:
       [!] 环境配置仍在进行中或已失败。
       请检查 /var/log/cloud-init-output.log。如果配置失败，请运行以下命令重置：
         docker compose stop <instance>
-        docker compose run --rm --entrypoint vesselbox-setup <instance> reinit
+        docker compose run --rm <instance> --setup reinit
         docker compose up -d <instance>
 
   - path: /usr/local/sbin/vesselbox-install-xfce.sh

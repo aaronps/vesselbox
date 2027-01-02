@@ -2,7 +2,7 @@
 
 ```sh
 # Initialize the volume:
-docker compose run --rm --entrypoint vesselbox-setup code-server init
+docker compose run --rm code-server --setup init
 
 # Start:
 docker compose up -d code-server
