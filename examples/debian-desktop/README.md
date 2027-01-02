@@ -32,9 +32,3 @@ docker compose exec desktop vesselbox-tenant su - vessel
 ```
 
 SSH service is also running but the port is not exposed by default.
-
-## Cleanup & Reset
-
-- Stop (keep data): `docker compose down`
-- Reinitialize: `docker compose down desktop && docker compose run --rm --entrypoint vesselbox-setup desktop reinit && docker compose up -d desktop`
-- Wipe everything: `docker compose down -v` (re-run init to start fresh)

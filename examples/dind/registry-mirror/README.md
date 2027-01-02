@@ -62,9 +62,3 @@ The second command also checks name resolution from a dind container.
 The Zot UI at http://localhost:15000 shows the cached images:
 
 ![Cached images in the Zot UI](mirrored-images-after-run.jpg)
-
-## Cleanup & Reset
-
-- Stop (keep data): `docker compose down`
-- Reinitialize a box: `docker compose down box1 && docker compose run --rm --entrypoint vesselbox-setup box1 reinit && docker compose up -d box1`
-- Wipe everything: `docker compose down -v` (re-run init to start fresh)

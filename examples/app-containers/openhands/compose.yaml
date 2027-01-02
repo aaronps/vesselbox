@@ -15,7 +15,6 @@ services:
       - VESSELBOX_SETUP=--registry=ghcr.io/openhands/agent-canvas:1.48.0 --with-entrypoint
 
     # ports:
-    #   # loopback only: the session API key is injected into the served HTML
     #   - 8000:8000
 
     volumes:

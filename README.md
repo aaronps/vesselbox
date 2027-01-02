@@ -56,12 +56,12 @@ Runnable setups can be found in `examples/`:
   - [Milvus + Attu](examples/dind/milvus/): Official Milvus database standalone compose with extra Attu web UI.
   - [RAGFlow](examples/dind/ragflow/): RAGFlow with its official Docker Compose stack.
 - Convert arbitrary container images into persistent vesselbox:
-  - [code-server](examples/code-server/)
-  - [gitea](examples/gitea/)
-  - [nginx](examples/nginx/)
-  - [openhands](examples/openhands/)
-  - [postgres](examples/postgres/)
-  - [valkey](examples/valkey/)
+  - [code-server](examples/app-containers/code-server/)
+  - [gitea](examples/app-containers/gitea/)
+  - [nginx](examples/app-containers/nginx/)
+  - [openhands](examples/app-containers/openhands/)
+  - [postgres](examples/app-containers/postgres/)
+  - [valkey](examples/app-containers/valkey/)
 
 ## Usage
 
@@ -259,7 +259,7 @@ services:
   mybox:
     environment:
       # provision from local registry
-      - VESSELBOX_SETUP=--registry=172.17.0.1:5000/ghcr.io/aaronps/vesselbox/ubuntu:24.04 --insecure
+      - VESSELBOX_SETUP=--registry=registry:5000/ghcr.io/aaronps/vesselbox/ubuntu:24.04 --insecure
 ```
 
 Only one source option can be used per preparation.
@@ -290,7 +290,7 @@ through to the tenant.
 | `VESSELBOX_SSH_ROOTLOGIN` | `prohibit-password` | `PermitRootLogin` value for sshd. |
 | `VESSELBOX_SUDO_NOPASSWD` | `true` | Set to `false` to require the user password for `sudo`. |
 | `VESSELBOX_SIGNAL` | autodetect | Signal used to stop the tenant. By default vesselbox detects systemd and uses `SIGRTMIN+3`, otherwise broadcasts a stop to tenant processes. Accepts names or numbers such as `SIGTERM`, `term`, `SIGRTMIN+3`, `RTMAX-1`, `37`, `0x25`. |
-| `VESSELBOX_SYS_MODE` | `default` | How `/sys` is exposed to the tenant: `default`/`fake` (minimal synthetic `/sys`), `rbind` (bind the container `/sys`), `overlay` (overlay filesystem). |
+| `VESSELBOX_SYS_MODE` | `default` | How `/sys` is exposed to the tenant: `default`/`fake` (minimal synthetic `/sys`), `rbind` (bind the container `/sys`), `overlay` (experimental, hides `/sys` info via overlay). |
 | `VESSELBOX_IMAGE` | `ghcr.io/aaronps/vesselbox/vesselbox:latest` | Supervisor image used by `scripts/create-vesselbox.sh`. |
 
 The user-data variables (`VESSELBOX_USER`, passwords, SSH key, root login and

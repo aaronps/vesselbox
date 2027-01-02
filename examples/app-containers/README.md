@@ -6,7 +6,7 @@ from running standard app containers.
 ## Examples
 
 - [nginx](nginx/)
-- [postgresql](postgres/)
+- [postgres](postgres/)
 - [valkey](valkey/)
 - [gitea](gitea/)
 - [code-server](code-server/)

@@ -8,7 +8,7 @@ If you'd rather set it up manually in an existing instance, you can run `curl -f
 
 - OS & User: Debian 13 (configurable in `compose.yaml`) with SSH, and a vessel user (password: vessel) with passwordless sudo.
 - OpenCode: Installed in `~/.opencode/bin` and running `opencode serve --service` via systemd.
-- Ports: 10022 (SSH) and 14096 (OpenCode, forwarded to 49374).
+- Ports: 10022 (SSH) and 14096 (OpenCode).
 
 ## 1. Initialize and Start
 
@@ -69,9 +69,3 @@ This server has passwordless sudo, you should install some basic tools for devel
 ```
 
 On Debian, it will use `sudo apt-get install` to set up packages like git, build-essential, and pkg-config (OpenCode will findout automatically what the correct command is if you switch distros). Everything installed persists in the `opencode` Docker volume across container restarts.
-
-## Cleanup & Reset
-
-- Stop (keep data): `docker compose down`
-- Reset instance (keep volume, but not the data): `docker compose down opencode && docker compose run --rm --entrypoint vesselbox-setup opencode reinit && docker compose up -d opencode`
-- Wipe everything: `docker compose down -v` (re-run init to start fresh)

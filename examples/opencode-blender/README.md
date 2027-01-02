@@ -107,9 +107,3 @@ Run these as `vessel` inside the instance:
 systemctl --user {start|stop|restart|enable|disable} opencode
 journalctl --user -u opencode
 ```
-
-## Cleanup & Reset
-
-- Stop (keep data): `docker compose down`
-- Reinitialize: `docker compose down blenderbox && docker compose run --rm --entrypoint vesselbox-setup blenderbox reinit && docker compose up -d blenderbox`
-- Wipe everything: `docker compose down -v` (re-run init to start fresh)
