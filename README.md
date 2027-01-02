@@ -47,11 +47,14 @@ with `vesselbox-setup --registry` (see [Examples](#examples)).
 
 Runnable setups can be found in `examples/`:
 
-- [OpenCode](examples/opencode/): Debian 13 running OpenCode as a user systemd service
-- [OpenCode + Blender desktop](examples/opencode-blender/): XFCE4 desktop with OpenCode, VNC and noVNC for driving Blender through MCP
-- [Debian desktop](examples/debian-desktop/): minimal XFCE4 desktop with Firefox, VNC and noVNC
-- [Storage](examples/storage/): loop device disk images
-- [Caching registry mirror](examples/dind/registry-mirror/): Zot caching registry for dind instances using compose and building images.
+- [OpenCode](examples/opencode/): Debian 13 running OpenCode as a user systemd service.
+- [OpenCode + Blender desktop](examples/opencode-blender/): XFCE4 remote desktop with OpenCode service, Blender, and its MCP.
+- [Debian desktop](examples/debian-desktop/): minimal XFCE4 remote desktop.
+- [Storage](examples/storage/): loop device disk images.
+- Complex compose projects running in Tenant using Docker-in-Docker:
+  - [Caching registry mirror](examples/dind/registry-mirror/): caching container registry used in multiple tenants. Compose example including building images.
+  - [Milvus + Attu](examples/dind/milvus/): Official Milvus database standalone compose with extra Attu web UI.
+  - [RAGFlow](examples/dind/ragflow/): RAGFlow with its official Docker Compose stack.
 - Convert arbitrary container images into persistent vesselbox:
   - [code-server](examples/code-server/)
   - [gitea](examples/gitea/)
@@ -107,15 +110,17 @@ services:
    docker compose up -d mybox
    ```
 
-   Alternatively run it with console attached, for one-off tests, you can log in
-   directly on the console in the prebuilt images:
+   The prebuilt OS images are preconfigured to allow you to login using the console,
+   emulating a real server. Run it like this instead of as a service (**ensure you
+   are not running the service already!**):
    ```sh
    docker compose run --rm -P mybox
    ```
 
-   Another option is to run it with a custom command:
+   Another trick is to run the vesselbox with a custom command, good for maintenance:
    ```sh
    docker compose run --rm mybox cat /etc/os-release
+   docker compose run --rm mybox bash
    ```
 
 3. You can connect to it using ssh to your forwarded port using localhost or the
@@ -124,27 +129,23 @@ services:
    ssh -p 12345 vessel@localhost
    ```
 
-   You can enter the instances directly for administration:
+   You can enter the instance directly for administration:
    ```sh
+   # enter as root
    docker compose exec mybox vesselbox-tenant
+   # enter as other user
+   docker compose exec mybox vesselbox-tenant su - vessel
    ```
 
-   You can run many services in it (for example, MySQL or MariaDB), forward their
-   ports, and connect to them like you normally would.
-
-   If you add more ports later just run this command and the box will restart:
-   ```sh
-   docker compose up -d mybox
-   ```
-
-4. These services are configured to restart always. You can use `shutdown` or
-   `halt` within them and they will restart after gracefully exiting. To stop
-   them for good use:
+4. Vesselbox services are configured to restart always. The tenant can issue the
+   `shutdown`, `halt`, or `reboot` commands to restart it.
+   
+   The operator can stop the instance:
    ```sh
    # stop and remove the container, data is safe in the volume.
    docker compose down mybox
 
-   # stop and keep the container,
+   # stop and keep the container
    docker compose stop mybox
    ```
 
@@ -158,6 +159,36 @@ Each instance needs its own volume, service name, hostname and host port.
 Duplicate the service block in `compose.yaml` for each instance and update
 those values. Containers in the same Compose project can reach each other
 directly using their hostnames.
+
+#### Running Docker inside an instance (dind)
+
+Use the `dind` variant to run Docker containers inside a Vesselbox instance. 
+`dockerd` runs in the supervisor. The tenant **only** needs the Docker client and
+its dependencies. Common docker features work as expected, but less common ones
+might not. The examples section has some heavy examples.
+
+To use the dind variant select one of these options:
+```yaml
+services:
+  mybox:
+    hostname: mybox
+
+    # option 1: change the extended service to -dind, the tag is automatically 
+    # "versioned" (:0.3.0-dind) on each release
+    extends:
+      file: vesselbox.yaml
+      service: vesselbox-dind
+
+    # option 2: change the tag, but you either use unversioned tag or you need
+    # to keep track of versions yourself.
+    image: ghcr.io/aaronps/vesselbox/vesselbox:dind
+    
+```
+
+On the tenant, install `docker-ce-cli`. It already has a docker socket. The tenant
+won't be able to see the docker data folder, which usually they don't need.
+Containers running on this docker instance are limited to the same capabilities
+and privileges as the tenant.
 
 ### Using Docker
 
@@ -178,7 +209,8 @@ scripts/create-vesselbox.sh mybox ghcr.io/aaronps/vesselbox/ubuntu:24.04 --port 
 - `--help` shows all options.
 
 You can override the supervisor image by setting the `VESSELBOX_IMAGE` environment
-variable (for example `VESSELBOX_IMAGE=ghcr.io/aaronps/vesselbox/vesselbox:dind`).
+variable (for example, to use docker in docker:
+`VESSELBOX_IMAGE=ghcr.io/aaronps/vesselbox/vesselbox:dind`).
 
 After the instance is created, control it with standard Docker commands:
 ```sh
@@ -306,11 +338,12 @@ makes cloud-init run again on the next boot. For cloned instances,
 To support cloud-init in custom OS images, configure the NoCloud datasource and
 pre-create the seed directory `/var/lib/cloud/seed/nocloud`.
 
-Cloud-config examples are available in:
+Cloud-config examples:
 
 - [Arch desktop](examples/arch-desktop/): XFCE, Wayland, VNC, NoVNC, xpra
 - [Debian desktop](examples/debian-desktop/): XFCE4, Firefox, VNC, NoVNC
 - [OpenCode](examples/opencode/): Full runnable example
+- [Docker-in-Docker examples](examples/dind/): Installing `docker-ce-cli` and configuring the Docker environment
 
 ### Loop devices and disk images
 
@@ -392,40 +425,7 @@ ulimits:
 
 See [compose.yaml](compose.yaml) for the same options in comments.
 
-### Running Docker inside an instance (dind)
-
-> [!NOTE]
-> The dind variant is currently experimental and has undergone limited testing.
-> Single containers, multi-service compose projects and image builds should work.
-
-To run Docker containers inside a Vesselbox instance, use the `dind` variant. 
-`dockerd` runs in the supervisor, so the tenant only needs the Docker client.
-
-Use the dind supervisor by inheriting from `vesselbox-dind` or by setting the image
-to the `dind` tag directly:
-```yaml
-services:
-  mybox:
-    hostname: mybox
-
-    # option 1: change the extended service to -dind, the tag is automatically 
-    # "versioned" (:0.2.0-dind) on each release
-    extends:
-      file: vesselbox.yaml
-      service: vesselbox-dind
-
-    # option 2: change the tag here, but you either use unversioned tag or you
-    # need to keep track of versions yourself.
-    image: ghcr.io/aaronps/vesselbox/vesselbox:dind
-    
-```
-
-Install `docker-ce-cli` inside the tenant. `/run/docker.sock` is connected to 
-the supervisor's `dockerd`. Docker data is stored in the tenant volume.
-Containers running on this Docker instance are limited to the same capabilities
-and privileges as the tenant.
-
-#### Docker-in-Docker configuration
+### Docker-in-Docker configuration
 
 The tenant can edit `/etc/docker/daemon.json`. Only these keys are used:
 

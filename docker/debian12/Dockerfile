@@ -38,7 +38,9 @@ RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-${C
 RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus openssh-server less cloud-init sudo polkitd pkexec vim-tiny curl wget \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        systemd systemd-sysv dbus openssh-server less cloud-init sudo polkitd pkexec \
+        vim nano unzip curl wget ca-certificates xz-utils zstd \
  && systemctl enable cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service \
  && systemctl is-enabled cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service >/dev/null \
  && mkdir -p /var/lib/cloud/seed/nocloud \

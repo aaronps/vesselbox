@@ -60,7 +60,7 @@ RUN if [ -n "$ALPINE_MIRROR" ]; then sed -Ei "s,https?://cdn.alpinelinux.org,${A
 
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked,id=apk-cache-${CACHE_ID}-${TARGETARCH}${TARGETVARIANT} \
     apk update \
- && apk add bash crane coreutils findmnt fuse3-libs jq libgcc lxcfs mount
+ && apk add bash crane coreutils findmnt fuse3-libs jq libgcc lxcfs mount e2fsprogs xz zstd
 
 # cleanup root groups, useful when admin execs in
 RUN sed -i -E '/^root:/! { s/root,//g; s/,root//g; s/:root$/:/ }' /etc/group

@@ -32,8 +32,9 @@ RUN --mount=type=cache,target=/var/cache/pacman/pkg,sharing=locked,id=pacman-pkg
 
 RUN --mount=type=cache,target=/var/cache/pacman/pkg,sharing=locked,id=pacman-pkg-${CACHE_ID}-${TARGETARCH} \
     --mount=type=cache,target=/var/lib/pacman/sync,sharing=locked,id=pacman-sync-${CACHE_ID}-${TARGETARCH} \
-    pacman -S --needed --noconfirm openssh cloud-init sudo less polkit busybox wget \
- && ln -s busybox /usr/bin/vi \
+    pacman -S --needed --noconfirm \
+        openssh less cloud-init sudo polkit \
+        vim ex-vi-compat nano unzip curl wget ca-certificates xz zstd \
  && systemctl enable sshd \
  && systemctl enable cloud-init-local.service cloud-init-main.service cloud-init-network.service cloud-config.service cloud-final.service \
  && systemctl is-enabled cloud-init-local.service cloud-init-main.service cloud-init-network.service cloud-config.service cloud-final.service >/dev/null \
